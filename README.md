@@ -20,8 +20,12 @@ Este repositório é clonado dentro do núcleo, na pasta de pacotes:
 ```bash
 git clone https://github.com/vanderleyrocha/i-educar.git
 cd i-educar
-git clone https://github.com/vanderleyrocha/acre-educar.git packages/acre/acre-educar
+git clone https://github.com/vanderleyrocha/acre-educar.git packages/acre
 ```
+
+O nome da pasta importa: o i-Educar só reconhece pacotes em
+`packages/*/*/composer.json`. Com o clone em `packages/acre`, cada módulo deste
+repositório fica em `packages/acre/<módulo>` e é carregado como um pacote.
 
 ## Licença
 
