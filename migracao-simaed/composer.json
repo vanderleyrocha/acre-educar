@@ -1,0 +1,17 @@
+{
+    "name": "acre/migracao-simaed",
+    "description": "Migração dos dados do SIMAED para o i-Educar: área intermediária, de-para, cargas por etapa e conferência.",
+    "license": "GPL-2.0-or-later",
+    "autoload": {
+        "psr-4": {
+            "Acre\\MigracaoSimaed\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Acre\\MigracaoSimaed\\MigracaoSimaedServiceProvider"
+            ]
+        }
+    }
+}

@@ -31,6 +31,7 @@ repositório fica em `packages/acre/<módulo>` e é carregado como um pacote.
 
 | Pacote | Para que serve |
 | --- | --- |
+| [`migracao-simaed`](migracao-simaed/) | Migração dos dados do SIMAED: área intermediária, de-para, cargas por etapa e conferência. Em construção |
 | [`compat-relatorios`](compat-relatorios/) | Provisório. Recria as funções do schema `relatorio` e a extensão `hstore` que o i-Educar 2.12 removeu e que o pacote de relatórios 2.11 ainda usa |
 
 ## Licença
