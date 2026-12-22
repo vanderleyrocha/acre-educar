@@ -1,5 +1,11 @@
 <?php
 
+use Acre\MigracaoSimaed\Carga\Etapas\Disciplinas;
+use Acre\MigracaoSimaed\Carga\Etapas\Escolas;
+use Acre\MigracaoSimaed\Carga\Etapas\EscolasEtapas;
+use Acre\MigracaoSimaed\Carga\Etapas\EtapasDeEnsino;
+use Acre\MigracaoSimaed\Carga\Etapas\MotivosEncerramento;
+use Acre\MigracaoSimaed\Carga\Etapas\Regionais;
 use Acre\MigracaoSimaed\Carga\Etapas\Turnos;
 
 return [
@@ -16,12 +22,28 @@ return [
     'tamanho_lote' => (int) env('ACRE_SIMAED_TAMANHO_LOTE', 5000),
 
     /*
+     * Instituição de destino (a SEE, em pmieducar.instituicao) e usuário
+     * registrado como autor dos cadastros (pmieducar.usuario).
+     */
+    'instituicao_id' => (int) env('ACRE_SIMAED_INSTITUICAO_ID', 1),
+
+    'usuario_id' => (int) env('ACRE_SIMAED_USUARIO_ID', 1),
+
+    /*
      * Etapas de carga, na ordem em que rodam. A ordem segue o mapeamento do
-     * plano (domínios, rede, calendário, currículo, pessoas, turmas,
-     * matrículas, diário, resultados, histórico).
+     * plano: domínios (0), rede (1), calendário (2), currículo (3), pessoas
+     * (4), turmas (5), matrículas (6), diário (7), resultados (8), histórico (9).
      */
     'etapas' => [
+        // 0 Domínios
         Turnos::class,
+        MotivosEncerramento::class,
+        EtapasDeEnsino::class,
+        Disciplinas::class,
+        // 1 Rede
+        Regionais::class,
+        Escolas::class,
+        EscolasEtapas::class,
     ],
 
     /*
@@ -35,5 +57,88 @@ return [
         5 => 3, // Noite => Noturno
         7 => 4, // Integral => Integral
     ],
+
+    /*
+     * Motivo de encerramento do SIMAED (TB_MOTIVO_ENCERRAMENTO_MATRICULA) =>
+     * situação da matrícula no i-Educar (App_Model_MatriculaSituacao):
+     * 1 aprovado, 2 reprovado, 4 transferido, 5 reclassificado, 6 abandono,
+     * 13 aprovado pelo conselho, 15 falecido. 0 = matrícula cancelada
+     * (pmieducar.matricula.ativo = 0). Os motivos de abandono (6) também
+     * viram um tipo de abandono (pmieducar.abandono_tipo).
+     *
+     * Ficam de fora, até decisão da SEE, os motivos sem equivalente claro:
+     * -1, 4, 7, 13, 14, 19, 20, 21, 22, 98, 99, 103 e 104. Ver a seção 3.1 do
+     * levantamento do SIMAED e a decisão S6 do plano.
+     */
+    'motivos' => [
+        1 => 6,    // Abandonou o curso
+        2 => 4,    // Foi transferido
+        3 => 15,   // Falecimento
+        5 => 5,    // Foi reclassificado
+        6 => 6,    // Pais e/ou responsável desempregado
+        8 => 6,    // Saiu por motivo de alvará de soltura
+        9 => 6,    // Desistente (nunca frequentou a escola)
+        10 => 6,   // Deixou de frequentar
+        11 => 1,   // Aprovado
+        12 => 2,   // Reprovado
+        15 => 4,   // Remanejado de modalidade
+        16 => 13,  // Aprovado pelo conselho de classe
+        17 => 5,   // Reclassificação por aceleração
+        18 => 5,   // Reclassificação por avanço
+        100 => 5,  // Avanço escolar
+        101 => 0,  // Matrícula cancelada (indevida)
+        102 => 6,  // Desistente da alocação - chamada pública
+    ],
+
+    /*
+     * Tipo de ensino do SIMAED => modalidade do curso no i-Educar
+     * (ModalidadeCurso: 1 regular, 2 especial, 3 EJA, 4 profissional).
+     * Os níveis profissionalizantes sobrescrevem a modalidade do tipo.
+     */
+    'modalidade_por_tipo_ensino' => [
+        1 => 1, // Ensino regular
+        2 => 3, // EJA
+        3 => 2, // Educação especial
+        4 => 1, // Atividade complementar
+        5 => 1, // Programa Caminhos da Educação do Campo
+        6 => 1, // Programa Aprender é o Caminho
+    ],
+
+    'modalidade_por_nivel' => [
+        38 => 4, // EJA 3º segmento - EM profissionalizante
+        39 => 4, // Ensino Médio - educação profissional
+    ],
+
+    /*
+     * Área de conhecimento (BNCC) de cada disciplina, pelo código de
+     * disciplina do Censo. O que não estiver aqui vai para a área padrão.
+     */
+    'areas' => [
+        'Linguagens' => [6, 7, 8, 9, 10, 11, 23, 27],
+        'Matemática' => [3],
+        'Ciências da Natureza' => [1, 2, 4, 5],
+        'Ciências Humanas' => [12, 13, 14, 28, 29],
+        'Ensino Religioso' => [26],
+    ],
+
+    'area_padrao' => 'Itinerários e parte diversificada',
+
+    /*
+     * Tipo de base do componente (ComponenteCurricular_Model_TipoBase:
+     * 1 comum, 2 diversificada, 3 profissional), pelo código do Censo.
+     * O padrão é 1.
+     */
+    'tipo_base' => [
+        16 => 2, // Informática
+        17 => 3, // Áreas profissionalizantes
+        33 => 2, // Projeto de vida
+        99 => 2, // Outras áreas
+    ],
+
+    /*
+     * Tipo de instituição do SIMAED tratado como regional (núcleo da SEE em
+     * cada município). Vira public.regional_types.
+     */
+    'tipo_regional' => 'Secretaria Municipal de Educação',
 
 ];

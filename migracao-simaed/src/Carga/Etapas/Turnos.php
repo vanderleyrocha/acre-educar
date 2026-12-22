@@ -3,7 +3,7 @@
 namespace Acre\MigracaoSimaed\Carga\Etapas;
 
 use Acre\MigracaoSimaed\Carga\Carga;
-use Acre\MigracaoSimaed\Carga\Etapa;
+use Acre\MigracaoSimaed\Carga\EtapaSimaed;
 use Acre\MigracaoSimaed\Staging\Staging;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\DB;
  * existe, pela tabela de equivalência em migracao-simaed.turnos. Turno sem
  * equivalente é rejeitado.
  */
-final class Turnos implements Etapa
+final class Turnos extends EtapaSimaed
 {
     public function nome(): string
     {
@@ -39,7 +39,7 @@ final class Turnos implements Etapa
         $equivalencias = config('migracao-simaed.turnos', []);
         $existentes = DB::table('pmieducar.turma_turno')->pluck('id')->map(fn ($id) => (int) $id)->all();
 
-        $linhas = DB::table(Staging::SCHEMA . '.' . $this->view())
+        $linhas = $this->origem()
             ->orderByRaw('turno_id::int')
             ->get(['turno_id', 'nome']);
 

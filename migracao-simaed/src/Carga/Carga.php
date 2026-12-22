@@ -33,6 +33,21 @@ final class Carga
     }
 
     /**
+     * Registra um de-para auxiliar, que não é a entidade principal da etapa
+     * (por exemplo, o curso criado a partir de um nível). Não conta como
+     * linha gravada.
+     */
+    public function relacionar(string $entidade, string|int $idSimaed, int $idIeducar): void
+    {
+        $this->dePara->registrar($entidade, $idSimaed, $idIeducar, $this->id);
+    }
+
+    public function dePara(): DeParaSimaed
+    {
+        return $this->dePara;
+    }
+
+    /**
      * @param  array<string, mixed>  $detalhe  sem dados pessoais: códigos e valores de domínio
      */
     public function rejeitar(string $entidade, string|int $idSimaed, string $motivo, array $detalhe = []): void

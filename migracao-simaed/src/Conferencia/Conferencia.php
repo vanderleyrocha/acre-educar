@@ -37,7 +37,7 @@ final class Conferencia
     private function conferirEtapa(Etapa $etapa): array
     {
         $staging = Staging::existe($etapa->view())
-            ? DB::table(Staging::SCHEMA . '.' . $etapa->view())->count()
+            ? $etapa->origem()->count()
             : null;
 
         $dePara = $this->dePara->contar($etapa->entidade());

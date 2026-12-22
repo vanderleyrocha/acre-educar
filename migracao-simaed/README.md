@@ -5,9 +5,27 @@ Migração dos dados do SIMAED para o i-Educar. Implementa a decisão D4 do
 área intermediária no PostgreSQL, de-para único de chaves, cargas idempotentes
 por etapa e conferência de cada carga.
 
-**Estado: esqueleto.** A estrutura, a extração, a área intermediária, o
-executor de etapas e a conferência básica estão prontos e testados. Só a etapa
-de turnos existe. As demais entram na ordem do plano.
+**Estado: em construção.** A estrutura, a extração, a área intermediária, o
+executor de etapas e a conferência básica estão prontos e testados. As etapas
+de domínio e de rede (ordens 0 e 1 do plano) estão implementadas, menos as de
+avaliação (conceitos, pacotes e divisões), itinerários, habilidades e espaços
+físicos. As demais entram na ordem do plano.
+
+## Etapas implementadas
+
+| Ordem | Etapa | View do SIMAED | Destino no i-Educar | De-para |
+| --- | --- | --- | --- | --- |
+| 0 | `turnos` | `turno` | liga a `pmieducar.turma_turno` existente | `turno` |
+| 0 | `motivos_encerramento` | `motivo_encerramento` | situação da matrícula; cria `pmieducar.abandono_tipo` para os motivos de abandono | `motivo_encerramento`, `abandono_tipo` |
+| 0 | `etapas_ensino` | `etapa` | `pmieducar.tipo_ensino` e `nivel_ensino` (reaproveita pelo nome), `curso` (um por nível), `serie` (uma por etapa) | `etapa`, `curso`, `nivel_ensino`, `tipo_ensino` |
+| 0 | `disciplinas` | `disciplina` | `modules.componente_curricular`, nas áreas da BNCC (`modules.area_conhecimento`) pelo código do Censo | `disciplina` |
+| 1 | `regionais` | `instituicao` (tipo "Secretaria Municipal de Educação") | `public.regional_types`, um por município | `regional` |
+| 1 | `escolas` | `escola` | `cadastro.pessoa`, `cadastro.juridica`, `pmieducar.escola`, `modules.educacenso_cod_escola` | `escola` |
+| 1 | `escolas_etapas` | `escola_etapa` | `pmieducar.escola_serie` e `escola_curso`, com os anos letivos das matrículas carregadas | `escola_etapa` |
+
+Regras de cada etapa estão no comentário da classe, em `src/Carga/Etapas`. As
+tabelas de equivalência (turnos, motivos, modalidades, áreas da BNCC, tipo de
+base) ficam em `config/migracao-simaed.php`.
 
 ## Fluxo
 
@@ -91,7 +109,9 @@ toda linha da área intermediária gravada ou rejeitada com motivo
 
 ## Como criar uma etapa
 
-1. Crie uma classe em `src/Carga/Etapas` que implemente `Etapa`.
+1. Crie uma classe em `src/Carga/Etapas` que estenda `EtapaSimaed`. Se a etapa
+   só processa parte da view, sobrescreva `origem()`: a conferência usa essa
+   consulta.
 2. Em `executar()`, chame `Staging::exigir()`, leia `simaed.<view>` e, para cada
    linha, chame `$carga->lida()` e depois `$carga->gravar()` ou
    `$carga->rejeitar()`.
@@ -99,14 +119,15 @@ toda linha da área intermediária gravada ou rejeitada com motivo
    e as chaves estrangeiras de etapas anteriores.
 4. Acrescente a classe em `migracao-simaed.etapas`, na posição certa da ordem.
 5. Escreva o teste com uma extração falsa, como em
-   `tests/Feature/CargaTurnosTest.php`.
+   `tests/Feature/CargaDominiosRedeTest.php` (a função `acreSimaedExtracao()`,
+   em `tests/apoio.php`, grava e carrega a extração).
 
 ## Próximas etapas (ordem do plano)
 
 | Ordem | Etapas |
 | --- | --- |
-| 0 Domínios | motivos de encerramento, conceitos, pacotes e divisões de avaliação, etapas, disciplinas, itinerários |
-| 1 Rede | instituições (SEE, núcleos), escolas, espaços, etapas por escola |
+| 0 Domínios | conceitos, pacotes e divisões de avaliação (regras de avaliação), itinerários, habilidades, sequência entre séries |
+| 1 Rede | espaços físicos; endereço, telefone e gestor das escolas (dependem de endereços e pessoas) |
 | 2 Calendário | períodos letivos, eventos |
 | 3 Currículo | programas pedagógicos e componentes |
 | 4 Pessoas | alunos (depois da unificação), responsáveis, necessidades, servidores |
@@ -146,7 +167,38 @@ rejeitou 2 (os intermediários), com diferença zero na conferência.
 usa `lpc:.\SIMAED` (memória compartilhada) e `-u` no `bcp` para confiar no
 certificado do servidor, que o driver ODBC 18 exige.
 
+### Domínios e rede (22/12/2026)
+
+Com `turno`, `motivo_encerramento`, `etapa`, `disciplina`, `instituicao`,
+`escola`, `escola_etapa` e `matricula` de 2025 na área intermediária, a carga
+completa (`acre:simaed:carregar`) levou 56 s, com diferença zero na conferência:
+
+| Etapa | Lidas | Gravadas | Rejeitadas | Observação |
+| --- | ---: | ---: | ---: | --- |
+| `turnos` | 6 | 4 | 2 | turnos intermediários 8 e 9 |
+| `motivos_encerramento` | 30 | 17 | 13 | motivos sem equivalente, à espera da SEE |
+| `etapas_ensino` | 93 | 93 | 0 | 24 cursos |
+| `disciplinas` | 36 | 36 | 0 | 6 áreas |
+| `regionais` | 22 | 22 | 0 | |
+| `escolas` | 2.115 | 585 | 1.530 | 584 em atividade e 1 paralisada com matrícula em 2025; as rejeitadas são extintas ou paralisadas sem matrícula nos anos carregados |
+| `escolas_etapas` | 21.855 | 8.635 | 13.220 | rejeitadas: ofertas de escolas fora do recorte |
+
+No i-Educar: 585 escolas, todas com regional (Rio Branco com 153), 141
+indígenas; 4.886 ofertas com o ano de 2025.
+
 ## Pendências
 
-- Os turnos intermediários do SIMAED (8 e 9) não têm equivalente no i-Educar e
-  ficam rejeitados até a SEE decidir o destino.
+- **Decisões da SEE:**
+  - os turnos intermediários do SIMAED (8 e 9) não têm equivalente no
+    i-Educar;
+  - 13 motivos de encerramento sem equivalente claro (-1, 4, 7, 13, 14, 19, 20,
+    21, 22, 98, 99, 103 e 104) ficam rejeitados. A etapa de matrículas vai
+    precisar deles (decisão S6 do plano).
+- **Zona de localização** (urbana ou rural) das escolas: a view `escola` do
+  SIMAED não tem. Virá do Educacenso ou do Conecta.
+- **Endereço, telefone e gestor** das escolas: dependem das etapas de endereço e
+  de pessoas.
+- **Carga horária** de cursos e séries fica 0 até a etapa de currículo
+  (programa pedagógico).
+- **Desempenho:** as etapas gravam linha a linha. Está bem para domínio e rede
+  (56 s), mas as de matrícula e diário precisarão de gravação em lote.
