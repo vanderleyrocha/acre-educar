@@ -23,7 +23,9 @@ SIMAED_INTEGRACAO com autenticacao do Windows.
 param(
     [Parameter(Mandatory = $true)][string[]]$Views,
     [Parameter(Mandatory = $true)][string]$Saida,
-    [string]$Servidor = '.\SIMAED',
+    # lpc: = memoria compartilhada. A instancia local nao aceita conexoes de
+    # rede, e o go-sqlcmd so a encontra com esse prefixo.
+    [string]$Servidor = 'lpc:.\SIMAED',
     [string]$Banco = 'SIMAED_INTEGRACAO',
     # Clausula WHERE aplicada a todas as views da chamada (sem a palavra WHERE).
     [string]$Filtro = ''
@@ -61,7 +63,9 @@ foreach ($view in $Views) {
     }
 
     $dat = Join-Path $Saida "$view.dat"
-    & bcp $select queryout $dat -S $Servidor -T -d $Banco -c -C 65001 -t 0x1F -r 0x1E
+    # -u confia no certificado do servidor (o driver ODBC 18 exige criptografia),
+    # como o -C do sqlcmd.
+    & bcp $select queryout $dat -S $Servidor -T -u -d $Banco -c -C 65001 -t 0x1F -r 0x1E
     if ($LASTEXITCODE -ne 0) {
         throw "bcp falhou ao exportar integracao.$view"
     }

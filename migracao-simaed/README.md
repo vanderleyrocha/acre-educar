@@ -126,9 +126,27 @@ vendor/bin/pest packages/acre/migracao-simaed/tests
 Os testes de carga usam o banco configurado no `.env`, dentro de transações que
 são desfeitas no fim, como os testes do núcleo.
 
+## Primeira execução com dados reais (22/12/2026)
+
+Cópia do SIMAED de 01/12/2025, SQL Server local e PostgreSQL 18 no mesmo
+computador:
+
+| View | Linhas | Exportação (bcp) | Área intermediária (COPY) |
+| --- | --- | --- | --- |
+| `turno` | 6 | < 1 s | junto com as demais: 4 s para as três |
+| `escola` | 2.115 | < 1 s | |
+| `matricula` (`-Filtro 'ano_letivo = 2025'`) | 162.247 (19 MB) | 2,3 s | |
+
+Conferido contra o SQL Server: total por situação (18 situações), nulos em
+`data_encerramento` e `itinerario_id`, alunos distintos (138.148), nulos e
+vazios em `escola.email` e acentos. Tudo igual. A etapa de turnos gravou 4 e
+rejeitou 2 (os intermediários), com diferença zero na conferência.
+
+**Conexão.** A instância local `.\SIMAED` não aceita conexões de rede: o script
+usa `lpc:.\SIMAED` (memória compartilhada) e `-u` no `bcp` para confiar no
+certificado do servidor, que o driver ODBC 18 exige.
+
 ## Pendências
 
-- O `scripts/extrair-views.ps1` ainda não foi executado contra o SQL Server do
-  SIMAED. O formato que ele gera está coberto pelos testes de leitura.
 - Os turnos intermediários do SIMAED (8 e 9) não têm equivalente no i-Educar e
   ficam rejeitados até a SEE decidir o destino.
