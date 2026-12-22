@@ -27,6 +27,12 @@ O nome da pasta importa: o i-Educar só reconhece pacotes em
 `packages/*/*/composer.json`. Com o clone em `packages/acre`, cada módulo deste
 repositório fica em `packages/acre/<módulo>` e é carregado como um pacote.
 
+## Pacotes
+
+| Pacote | Para que serve |
+| --- | --- |
+| [`compat-relatorios`](compat-relatorios/) | Provisório. Recria as funções do schema `relatorio` e a extensão `hstore` que o i-Educar 2.12 removeu e que o pacote de relatórios 2.11 ainda usa |
+
 ## Licença
 
 GPL-2.0-or-later, a mesma do i-Educar. Veja [LICENSE](LICENSE).
