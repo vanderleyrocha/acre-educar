@@ -9,7 +9,8 @@ por etapa e conferência de cada carga.
 executor de etapas e a conferência básica estão prontos e testados. As etapas
 de domínio e de rede (ordens 0 e 1 do plano) estão implementadas, menos as de
 avaliação (conceitos, pacotes e divisões), itinerários, habilidades e espaços
-físicos. As demais entram na ordem do plano.
+físicos. Também estão prontos o ano letivo das escolas (ordem 2) e as turmas
+(ordem 5, sem docentes). As demais entram na ordem do plano.
 
 ## Etapas implementadas
 
@@ -22,6 +23,8 @@ físicos. As demais entram na ordem do plano.
 | 1 | `regionais` | `instituicao` (tipo "Secretaria Municipal de Educação") | `public.regional_types`, um por município | `regional` |
 | 1 | `escolas` | `escola` | `cadastro.pessoa`, `cadastro.juridica`, `pmieducar.escola`, `modules.educacenso_cod_escola` | `escola` |
 | 1 | `escolas_etapas` | `escola_etapa` | `pmieducar.escola_serie` e `escola_curso`, com os anos letivos das matrículas carregadas | `escola_etapa` |
+| 2 | `anos_letivos` | `turma` + `periodo_letivo` | `pmieducar.escola_ano_letivo` e `ano_letivo_modulo`: um ano por escola com turmas; período anual dividido em 4 bimestres de duração igual | `ano_letivo` |
+| 5 | `turmas` | `turma` + `turma_etapa` + `periodo_letivo` | `pmieducar.turma`, `turma_serie` (multisseriadas) e `turma_modulo` (cursos semestrais); garante a oferta da série na escola | `turma` |
 
 Regras de cada etapa estão no comentário da classe, em `src/Carga/Etapas`. As
 tabelas de equivalência (turnos, motivos, modalidades, áreas da BNCC, tipo de
@@ -128,10 +131,10 @@ toda linha da área intermediária gravada ou rejeitada com motivo
 | --- | --- |
 | 0 Domínios | conceitos, pacotes e divisões de avaliação (regras de avaliação), itinerários, habilidades, sequência entre séries |
 | 1 Rede | espaços físicos; endereço, telefone e gestor das escolas (dependem de endereços e pessoas) |
-| 2 Calendário | períodos letivos, eventos |
+| 2 Calendário | eventos |
 | 3 Currículo | programas pedagógicos e componentes |
 | 4 Pessoas | alunos (depois da unificação), responsáveis, necessidades, servidores |
-| 5 Turmas | turmas, etapas, componentes, docentes |
+| 5 Turmas | componentes da turma, docentes, auxiliares |
 | 6 Matrículas | matrículas, enturmações, dependências, dispensas, chave de notas |
 | 7 a 9 | diário, resultados, históricos |
 
@@ -186,11 +189,46 @@ completa (`acre:simaed:carregar`) levou 56 s, com diferença zero na conferênci
 No i-Educar: 585 escolas, todas com regional (Rio Branco com 153), 141
 indígenas; 4.886 ofertas com o ano de 2025.
 
+### Calendário e turmas (22/12/2026)
+
+Com `periodo_letivo`, `calendario_evento`, `turma` e `turma_etapa` de 2025:
+
+| Etapa | Lidas | Gravadas | Rejeitadas | Tempo |
+| --- | ---: | ---: | ---: | --- |
+| `anos_letivos` | 583 | 583 | 0 | junto com turmas: 94 s na primeira carga |
+| `turmas` | 7.609 | 7.608 | 1 (turma sem etapa no SIMAED) | 79 s na recarga |
+
+No i-Educar:
+
+- 583 anos letivos de 2025, em andamento (a cópia é de antes do encerramento);
+  580 escolas com 4 bimestres e 3 só com os dois semestres;
+- 7.608 turmas, 993 multisseriadas (2.498 linhas em `turma_serie`), 108 em
+  local diferenciado (56 prisional e 52 socioeducativo);
+- os 3 cursos da EJA ficaram fora do padrão do ano escolar, e suas 1.098
+  turmas têm módulos próprios; 1 turma do fundamental e 4 da educação
+  especial em período semestral seguem o calendário da escola;
+- nenhuma turma de 2025 usa os turnos intermediários (8 e 9).
+
+**Regra que mudou depois da primeira carga.** Na primeira versão, uma única
+turma em período próprio tirava o curso inteiro do padrão: o Ensino
+Fundamental (4.409 turmas) e a Educação Especial ganharam módulos de turma por
+causa de 1 e 4 turmas. Agora vale a maioria (`proporcao_turmas_proprias`), e
+cada carga refaz a decisão.
+
 ## Pendências
 
+- **Calendário por convenção** (decisão S7 do plano): as datas dos bimestres
+  são divididas igualmente no período letivo. Os 92 eventos de calendário do
+  SIMAED (feriados, quase todos de 2015) não foram carregados.
+- **Módulos da EJA semestral:** as duas etapas do semestre (Nota 1 e Nota 2)
+  ficam no módulo "Semestre" do i-Educar, que tem duas etapas. HIPÓTESE a
+  validar com as regras de avaliação da EJA.
+- **Turmas:** ainda sem docentes, itinerário formativo e código INEP (vazio no
+  SIMAED de 2022 em diante). As 545 turmas encerradas no SIMAED não têm
+  equivalente direto no i-Educar.
 - **Decisões da SEE:**
   - os turnos intermediários do SIMAED (8 e 9) não têm equivalente no
-    i-Educar;
+    i-Educar (nenhuma turma de 2025 os usa);
   - 13 motivos de encerramento sem equivalente claro (-1, 4, 7, 13, 14, 19, 20,
     21, 22, 98, 99, 103 e 104) ficam rejeitados. A etapa de matrículas vai
     precisar deles (decisão S6 do plano).

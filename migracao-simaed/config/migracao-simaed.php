@@ -1,11 +1,13 @@
 <?php
 
+use Acre\MigracaoSimaed\Carga\Etapas\AnosLetivos;
 use Acre\MigracaoSimaed\Carga\Etapas\Disciplinas;
 use Acre\MigracaoSimaed\Carga\Etapas\Escolas;
 use Acre\MigracaoSimaed\Carga\Etapas\EscolasEtapas;
 use Acre\MigracaoSimaed\Carga\Etapas\EtapasDeEnsino;
 use Acre\MigracaoSimaed\Carga\Etapas\MotivosEncerramento;
 use Acre\MigracaoSimaed\Carga\Etapas\Regionais;
+use Acre\MigracaoSimaed\Carga\Etapas\Turmas;
 use Acre\MigracaoSimaed\Carga\Etapas\Turnos;
 
 return [
@@ -44,6 +46,52 @@ return [
         Regionais::class,
         Escolas::class,
         EscolasEtapas::class,
+        // 2 Calendário
+        AnosLetivos::class,
+        // 5 Turmas
+        Turmas::class,
+    ],
+
+    /*
+     * Calendário. O SIMAED não guarda as datas dos bimestres: o período
+     * letivo é dividido em partes de duração igual (decisão S7 do plano).
+     * Período com pelo menos dias_periodo_anual dias corridos é anual.
+     * Os módulos são procurados pelo nome em pmieducar.modulo.
+     */
+    'dias_periodo_anual' => 250,
+
+    'modulo_anual' => 'Bimestre',
+
+    'etapas_periodo_anual' => 4,
+
+    'modulo_semestral' => 'Semestre',
+
+    'etapas_periodo_semestral' => 2,
+
+    /*
+     * Curso em que mais que esta proporção das turmas tem período próprio
+     * (diferente do período principal da escola, como a EJA semestral) deixa
+     * de seguir o ano letivo da escola: cada turma dele ganha módulos próprios.
+     */
+    'proporcao_turmas_proprias' => 0.5,
+
+    /*
+     * Turmas: tipo de turma (pmieducar.turma_tipo, pelo nome) e tipo de
+     * boletim (1 = numérico) até as regras de avaliação serem carregadas.
+     */
+    'tipo_turma' => 'Regular',
+
+    'tipo_boletim' => 1,
+
+    /*
+     * Tipo de atendimento da turma no SIMAED => local de funcionamento
+     * diferenciado no i-Educar (2 unidade socioeducativa, 3 unidade
+     * prisional). HIPÓTESE: os códigos 2 e 3 do SIMAED seguem o layout antigo
+     * do Censo. Os demais (0, 1, 4, 5) já são o tipo de atendimento do Censo.
+     */
+    'local_funcionamento_por_atendimento' => [
+        2 => 2,
+        3 => 3,
     ],
 
     /*

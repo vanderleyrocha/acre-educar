@@ -5,6 +5,7 @@ namespace Acre\MigracaoSimaed\Carga\Etapas;
 use Acre\MigracaoSimaed\Carga\Carga;
 use Acre\MigracaoSimaed\Carga\Contexto;
 use Acre\MigracaoSimaed\Carga\EtapaSimaed;
+use Acre\MigracaoSimaed\Carga\Ofertas;
 use Acre\MigracaoSimaed\Staging\Staging;
 use Illuminate\Support\Facades\DB;
 
@@ -14,7 +15,8 @@ use Illuminate\Support\Facades\DB;
  *
  * Os anos letivos de cada oferta vêm das matrículas carregadas em
  * simaed.matricula (escola + etapa). Sem matrícula, a oferta é gravada sem
- * anos. Os anos já gravados no i-Educar são mantidos (união).
+ * anos. Os anos já gravados no i-Educar são mantidos (união). A etapa de
+ * turmas também soma à oferta o ano de cada turma.
  *
  * A chave no de-para é "escola:etapa" do SIMAED, e o id do i-Educar é a série.
  */
@@ -64,10 +66,7 @@ final class EscolasEtapas extends EtapaSimaed
                 continue;
             }
 
-            $anosDaOferta = $anos[$chave] ?? [];
-
-            $this->ofertar('pmieducar.escola_serie', ['ref_cod_escola' => $escola, 'ref_cod_serie' => $serie], $anosDaOferta, $usuario);
-            $this->ofertar('pmieducar.escola_curso', ['ref_cod_escola' => $escola, 'ref_cod_curso' => (int) $cursos[$serie]], $anosDaOferta, $usuario);
+            Ofertas::garantir($escola, $serie, (int) $cursos[$serie], $anos[$chave] ?? [], $usuario);
 
             $carga->gravar($this->entidade(), $chave, $serie);
         }
@@ -87,48 +86,7 @@ final class EscolasEtapas extends EtapaSimaed
             ->selectRaw("escola_id || ':' || etapa_id as chave, array_agg(distinct ano_letivo::int order by ano_letivo::int) as anos")
             ->groupBy('escola_id', 'etapa_id')
             ->pluck('anos', 'chave')
-            ->map(fn (string $anos) => array_map('intval', array_filter(explode(',', trim($anos, '{}')), 'strlen')))
+            ->map(fn (string $anos) => Ofertas::lerArray($anos))
             ->all();
-    }
-
-    /**
-     * Cria a oferta ou soma os anos letivos aos que ela já tem.
-     *
-     * @param  array<string, int>  $chave
-     * @param  list<int>  $anos
-     */
-    private function ofertar(string $tabela, array $chave, array $anos, int $usuario): void
-    {
-        $atual = DB::table($tabela)->where($chave)->value('anos_letivos');
-
-        if ($atual === null && !DB::table($tabela)->where($chave)->exists()) {
-            DB::table($tabela)->insert($chave + [
-                'anos_letivos' => self::arrayPostgres($anos),
-                'ativo' => 1,
-                'ref_usuario_cad' => $usuario,
-                'data_cadastro' => now(),
-                'updated_at' => now(),
-            ]);
-
-            return;
-        }
-
-        $existentes = $atual === null ? [] : array_map('intval', array_filter(explode(',', trim($atual, '{}')), 'strlen'));
-        $todos = array_values(array_unique(array_merge($existentes, $anos)));
-        sort($todos);
-
-        DB::table($tabela)->where($chave)->update([
-            'anos_letivos' => self::arrayPostgres($todos),
-            'ativo' => 1,
-            'updated_at' => now(),
-        ]);
-    }
-
-    /**
-     * @param  list<int>  $valores
-     */
-    private static function arrayPostgres(array $valores): string
-    {
-        return '{' . implode(',', $valores) . '}';
     }
 }
