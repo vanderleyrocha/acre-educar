@@ -1,5 +1,6 @@
 <?php
 
+use Acre\MigracaoSimaed\Carga\Etapas\Alunos;
 use Acre\MigracaoSimaed\Carga\Etapas\AnosLetivos;
 use Acre\MigracaoSimaed\Carga\Etapas\Disciplinas;
 use Acre\MigracaoSimaed\Carga\Etapas\Escolas;
@@ -22,6 +23,24 @@ return [
      * Linhas enviadas ao PostgreSQL por COPY de cada vez.
      */
     'tamanho_lote' => (int) env('ACRE_SIMAED_TAMANHO_LOTE', 5000),
+
+    /*
+     * Linhas por comando nas etapas que gravam em lote (alunos).
+     */
+    'tamanho_lote_gravacao' => 1000,
+
+    /*
+     * Limite de memória do PHP durante as etapas em lote. Com os 138 mil
+     * alunos de 2025, a etapa de alunos passa de 512 MB.
+     */
+    'memoria' => env('ACRE_SIMAED_MEMORIA', '1G'),
+
+    /*
+     * Suspende os triggers de auditoria do núcleo nas tabelas que as etapas em
+     * lote gravam (ver Acre\MigracaoSimaed\Carga\Auditoria). A origem de cada
+     * registro continua no de-para, nas rejeições e nos avisos da carga.
+     */
+    'suspender_auditoria' => (bool) env('ACRE_SIMAED_SUSPENDER_AUDITORIA', true),
 
     /*
      * Instituição de destino (a SEE, em pmieducar.instituicao) e usuário
@@ -48,6 +67,8 @@ return [
         EscolasEtapas::class,
         // 2 Calendário
         AnosLetivos::class,
+        // 4 Pessoas
+        Alunos::class,
         // 5 Turmas
         Turmas::class,
     ],

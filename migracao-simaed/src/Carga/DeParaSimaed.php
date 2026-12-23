@@ -28,6 +28,32 @@ final class DeParaSimaed
         );
     }
 
+    /**
+     * Registra muitos de-paras de uma vez.
+     *
+     * @param  array<string|int, int>  $mapa  id do SIMAED => id do i-Educar
+     */
+    public function registrarLote(string $entidade, array $mapa, int $cargaId, int $tamanho = 2000): void
+    {
+        $agora = now();
+
+        foreach (array_chunk($mapa, $tamanho, true) as $lote) {
+            $linhas = [];
+
+            foreach ($lote as $idSimaed => $idIeducar) {
+                $linhas[] = [
+                    'entidade' => $entidade,
+                    'id_simaed' => (string) $idSimaed,
+                    'id_ieducar' => $idIeducar,
+                    'carga_id' => $cargaId,
+                    'atualizado_em' => $agora,
+                ];
+            }
+
+            DB::table('acre.de_para_simaed')->upsert($linhas, ['entidade', 'id_simaed'], ['id_ieducar', 'carga_id', 'atualizado_em']);
+        }
+    }
+
     public function buscar(string $entidade, string|int $idSimaed): ?int
     {
         $id = DB::table('acre.de_para_simaed')

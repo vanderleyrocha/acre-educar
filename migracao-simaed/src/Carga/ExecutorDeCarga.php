@@ -18,6 +18,8 @@ final class ExecutorDeCarga
 
     public const string FALHOU = 'falhou';
 
+    public const string INTERROMPIDA = 'interrompida';
+
     public function __construct(private readonly DeParaSimaed $dePara) {}
 
     /**
@@ -60,6 +62,17 @@ final class ExecutorDeCarga
 
     private function executarEtapa(Etapa $etapa): ResultadoCarga
     {
+        // Uma carga que ficou "em andamento" terminou sem registrar o fim
+        // (erro fatal, como falta de memória, ou processo encerrado).
+        DB::table('acre.carga_simaed')
+            ->where('etapa', $etapa->nome())
+            ->where('status', 'em_andamento')
+            ->update([
+                'status' => self::INTERROMPIDA,
+                'mensagem' => 'A execução terminou sem registrar o fim (erro fatal ou processo encerrado). Nada do que ela gravou ficou.',
+                'concluida_em' => now(),
+            ]);
+
         $cargaId = DB::table('acre.carga_simaed')->insertGetId([
             'etapa' => $etapa->nome(),
             'status' => 'em_andamento',
@@ -77,7 +90,8 @@ final class ExecutorDeCarga
             report($exception);
 
             $status = self::FALHOU;
-            $mensagem = $exception->getMessage();
+            // Erros de banco trazem o SQL inteiro, que pode ter megabytes.
+            $mensagem = mb_strimwidth($exception->getMessage(), 0, 1000, '…');
             // A transação foi desfeita: nada foi gravado nem rejeitado.
             $contadores = ['lidas' => $carga->contadores()['lidas'], 'gravadas' => 0, 'rejeitadas' => 0];
         }

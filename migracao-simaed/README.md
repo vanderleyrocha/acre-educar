@@ -9,8 +9,9 @@ por etapa e conferência de cada carga.
 executor de etapas e a conferência básica estão prontos e testados. As etapas
 de domínio e de rede (ordens 0 e 1 do plano) estão implementadas, menos as de
 avaliação (conceitos, pacotes e divisões), itinerários, habilidades e espaços
-físicos. Também estão prontos o ano letivo das escolas (ordem 2) e as turmas
-(ordem 5, sem docentes). As demais entram na ordem do plano.
+físicos. Também estão prontos o ano letivo das escolas (ordem 2), os alunos
+(ordem 4, sem responsáveis, endereço e deficiências) e as turmas (ordem 5, sem
+docentes). As demais entram na ordem do plano.
 
 ## Etapas implementadas
 
@@ -24,6 +25,7 @@ físicos. Também estão prontos o ano letivo das escolas (ordem 2) e as turmas
 | 1 | `escolas` | `escola` | `cadastro.pessoa`, `cadastro.juridica`, `pmieducar.escola`, `modules.educacenso_cod_escola` | `escola` |
 | 1 | `escolas_etapas` | `escola_etapa` | `pmieducar.escola_serie` e `escola_curso`, com os anos letivos das matrículas carregadas | `escola_etapa` |
 | 2 | `anos_letivos` | `turma` + `periodo_letivo` | `pmieducar.escola_ano_letivo` e `ano_letivo_modulo`: um ano por escola com turmas; período anual dividido em 4 bimestres de duração igual | `ano_letivo` |
+| 4 | `alunos` | `aluno` + `aluno_responsavel` | `cadastro.pessoa`, `fisica`, `documento`, `fisica_raca`, `pmieducar.aluno` (RA em `aluno_estado_id`), `modules.educacenso_cod_aluno`; unifica cadastros da mesma pessoa; grava em lote | `aluno` |
 | 5 | `turmas` | `turma` + `turma_etapa` + `periodo_letivo` | `pmieducar.turma`, `turma_serie` (multisseriadas) e `turma_modulo` (cursos semestrais); garante a oferta da série na escola | `turma` |
 
 Regras de cada etapa estão no comentário da classe, em `src/Carga/Etapas`. As
@@ -97,8 +99,24 @@ toda linha da área intermediária gravada ou rejeitada com motivo
   os auditados automaticamente pelo i-Educar. As tabelas do núcleo que as
   etapas gravarem continuam auditadas: para as cargas grandes (notas, faltas,
   frequência), será preciso decidir como tratar a auditoria.
-- **Sem dados pessoais nas rejeições.** O campo `detalhe` guarda códigos e
-  valores de domínio, nunca nome, CPF ou data de nascimento.
+- **Sem dados pessoais nas rejeições e nos avisos.** O campo `detalhe` guarda
+  códigos e valores de domínio, nunca nome, CPF ou data de nascimento.
+- **Avisos, além de rejeições.** `acre.carga_aviso` guarda o que foi gravado
+  mas merece revisão: cadastro unificado, CPF ou INEP descartado por conflito.
+- **Unificação conservadora de alunos.** Dois cadastros só se unem com o mesmo
+  nome e a mesma data de nascimento (normalizados) e mais uma chave em comum:
+  INEP, CPF ou nome da mãe. CPF ou INEP repetidos entre pessoas diferentes são
+  descartados de todas, com aviso; o CPF igual ao de uma filiação também.
+  Regra em `src/Carga/Pessoas/UnificacaoDeAlunos.php`.
+- **Etapas em lote.** A etapa de alunos reserva os ids nas sequências do banco
+  e grava com `upsert` em blocos (`tamanho_lote_gravacao`), com a auditoria do
+  núcleo suspensa nas tabelas da etapa (`suspender_auditoria`) e o limite de
+  memória do PHP elevado para `memoria` (1 GB). Consultas por listas de códigos
+  usam junção com o de-para, porque o PostgreSQL aceita no máximo 65.535
+  parâmetros por comando.
+- **Carga interrompida.** Uma execução que termina sem registrar o fim (erro
+  fatal, processo encerrado) é marcada como `interrompida` na próxima execução
+  da mesma etapa. Como a etapa roda numa transação, nada dela fica gravado.
 
 ## Tabelas
 
@@ -109,6 +127,7 @@ toda linha da área intermediária gravada ou rejeitada com motivo
 | `acre.carga_simaed` | Cada execução de etapa: lidas, gravadas, rejeitadas, situação |
 | `acre.de_para_simaed` | Id do SIMAED → id do i-Educar, por entidade |
 | `acre.carga_rejeicao` | Linhas rejeitadas, com motivo e detalhe |
+| `acre.carga_aviso` | Linhas gravadas que merecem revisão, com tipo, motivo e detalhe |
 
 ## Como criar uma etapa
 
@@ -215,8 +234,35 @@ Fundamental (4.409 turmas) e a Educação Especial ganharam módulos de turma po
 causa de 1 e 4 turmas. Agora vale a maioria (`proporcao_turmas_proprias`), e
 cada carga refaz a decisão.
 
+### Alunos (22/12/2026)
+
+Com `aluno` e `aluno_responsavel` dos alunos das matrículas de 2025
+(`-Filtro 'aluno_id IN (SELECT aluno_id FROM integracao.matricula WHERE ano_letivo = 2025)'`;
+138.148 alunos e 378.754 responsáveis, exportados em 11 s):
+
+| Medida | Valor |
+| --- | ---: |
+| Códigos do SIMAED lidos e gravados no de-para | 138.148 |
+| Alunos no i-Educar (depois da unificação) | 136.445 |
+| Cadastros unificados (aviso `unificado`) | 1.703 |
+| CPF compartilhado por pessoas diferentes, descartado (aviso `cpf_conflito`) | 482 |
+| INEP compartilhado por pessoas diferentes, descartado (aviso `inep_conflito`) | 6 |
+| CPF igual ao de uma filiação, descartado (aviso `cpf_descartado`) | 4 |
+| Alunos com CPF gravado | 125.020 (92%) |
+| Alunos com INEP gravado | 23.903 (18%) |
+| Tempo da carga / da recarga | 76 s / 64 s |
+
+A recarga não duplicou nada e a conferência fechou sem diferença.
+
 ## Pendências
 
+- **Alunos:**
+  - os responsáveis entram só como nome (`nome_mae`, `nome_pai`,
+    `nome_responsavel`, `aluno.nm_mae`, `aluno.nm_pai`): as pessoas deles, o
+    endereço, os contatos e as deficiências ficam para etapas próprias;
+  - os 482 avisos de CPF compartilhado e os 6 de INEP precisam de revisão pela
+    SEE; o INEP de 82% dos alunos virá do Educacenso;
+  - falta comparar com o Conecta, junto com as matrículas.
 - **Calendário por convenção** (decisão S7 do plano): as datas dos bimestres
   são divididas igualmente no período letivo. Os 92 eventos de calendário do
   SIMAED (feriados, quase todos de 2015) não foram carregados.
@@ -238,5 +284,6 @@ cada carga refaz a decisão.
   de pessoas.
 - **Carga horária** de cursos e séries fica 0 até a etapa de currículo
   (programa pedagógico).
-- **Desempenho:** as etapas gravam linha a linha. Está bem para domínio e rede
-  (56 s), mas as de matrícula e diário precisarão de gravação em lote.
+- **Desempenho:** as etapas de domínio, rede e turmas gravam linha a linha
+  (cerca de 2 minutos para tudo). A de alunos já grava em lote; as de
+  matrícula e diário também precisarão.
