@@ -30,6 +30,9 @@ dispensas). As demais entram na ordem do plano.
 | 4 | `alunos` | `aluno` + `aluno_responsavel` | `cadastro.pessoa`, `fisica`, `documento`, `fisica_raca`, `pmieducar.aluno` (RA em `aluno_estado_id`), `modules.educacenso_cod_aluno`; unifica cadastros da mesma pessoa; grava em lote | `aluno` |
 | 6 | `matriculas` | `matricula` | `pmieducar.matricula`: situação pelo motivo de encerramento, data de saída, tipo de abandono, última matrícula do aluno; grava em lote | `matricula` |
 | 6 | `enturmacoes` | `enturmacao` | `pmieducar.matricula_turma`: sequência, remanejamento e indicadores de saída (transferido, abandono, falecido, reclassificado) | `enturmacao` |
+| 7 | `notas` | `nota` + `divisao_avaliacao` + `programa_componente` + `conceito` | `modules.nota_aluno` e `nota_componente_curricular`: bimestres, recuperação semestral como recuperação específica na última etapa que ela recupera, recuperação final na etapa `Rc`, conceito do 1º ano em `nota_arredondada`; em SQL, sem de-para por linha | — (conferência pelo destino) |
+| 7 | `faltas` | `falta` + `divisao_avaliacao` + `programa_componente` | `modules.falta_aluno` (por componente) e `falta_componente_curricular`, com faltas menos abonadas, na etapa da divisão de nota | — (conferência pelo destino) |
+| 8 | `resultados_componente` | `resultado_componente` + `conceito` | `modules.nota_componente_curricular_media`: média e situação como o SIMAED gravou, com `bloqueada = true` | — (conferência pelo destino) |
 | 5 | `turmas` | `turma` + `turma_etapa` + `periodo_letivo` | `pmieducar.turma`, `turma_serie` (multisseriadas) e `turma_modulo` (cursos semestrais); garante a oferta da série na escola | `turma` |
 | 5 | `componentes_turma` | `turma_componente` + `programa_componente` + `programa_pedagogico` | `modules.componente_curricular_turma` (componentes de cada turma), `componente_curricular_ano_escolar` (matriz da série) e `pmieducar.escola_serie_disciplina` (matriz na escola), com carga horária, horas por falta, aulas por semana e anos letivos; cria componentes próprios para os itens de nome diferente da disciplina | `turma_componente`, `componente` |
 
@@ -207,8 +210,8 @@ php artisan acre:simaed:conferir-conecta 2025 --saida=conferencia-2025.md
 | 3 Currículo | componentes optativos, componente pai e "compõe resultado" |
 | 4 Pessoas | alunos (depois da unificação), responsáveis, necessidades, servidores |
 | 5 Turmas | docentes, auxiliares, aulas previstas e lecionadas |
-| 6 Matrículas | matrículas, enturmações, dependências, dispensas, chave de notas |
-| 7 a 9 | diário (notas e faltas), resultados (média final e situação como o SIMAED gravou), históricos |
+| 6 Matrículas | dependências, dispensas |
+| 7 a 9 | aulas e frequência por aula, pareceres, resultado final da matrícula, históricos |
 
 As conferências contra os snapshots do Conecta entram em `Conferencia` junto
 com as etapas de matrícula.
@@ -494,6 +497,79 @@ com esse nome: a SEE pode querer renomeá-los.
 passou de 60 para 255 caracteres (`2026_12_22_000004`), por causa dos nomes
 longos de itinerários.
 
+### Notas, faltas e resultados de 2024 e 2025 (23/12/2026)
+
+Extração das views `nota`, `falta` e `resultado_componente` com o filtro
+`ano_letivo IN (2024, 2025)` em 4 min (9,77 milhões de notas, 9,43 milhões de
+fichas de falta, 3,26 milhões de resultados por componente); área
+intermediária em 3 min; carga de `notas` em 16 min, `faltas` em 12 min e
+`resultados_componente` em 4 min.
+
+| Etapa | Lidas | Gravadas | Rejeitadas |
+| --- | ---: | ---: | ---: |
+| `notas` | 9.768.759 | 9.710.523 (99,4%) | 58.236 |
+| `faltas` | 9.434.421 | 9.408.994 (99,7%) | 25.427 |
+| `resultados_componente` | 3.263.547 | 1.710.199 | 1.553.348 |
+
+| Etapa | Motivo da rejeição | Linhas |
+| --- | --- | ---: |
+| `notas` | lançamento final do 1º ano sem divisão (divisão 0): o conceito entra pelo resultado do componente | 48.213 |
+| `notas` | matrícula não carregada | 7.355 |
+| `notas` | nota repetida (troca de programa): ficou a mais recente | 1.382 |
+| `notas` | nota sem matrícula no SIMAED | 1.281 |
+| `notas` | recuperação especial, sem equivalente | 5 |
+| `faltas` | matrícula não carregada | 10.491 |
+| `faltas` | falta repetida: ficou a mais recente | 8.212 |
+| `faltas` | falta sem matrícula no SIMAED | 6.703 |
+| `faltas` | divisão desconhecida | 21 |
+| `resultados_componente` | resultado parcial: matrícula ainda em andamento no SIMAED (a cópia é anterior ao encerramento de 2025) | 1.280.931 |
+| `resultados_componente` | sem matrícula na etapa do programa: o aluno tem matrícula em outra etapa no ano | 246.577 |
+| `resultados_componente` | resultado ainda não calculado no SIMAED | 14.915 |
+| `resultados_componente` | matrícula não carregada | 5.333 |
+| `resultados_componente` | sem matrícula no SIMAED | 4.715 |
+| `resultados_componente` | resultado repetido: ficou o do programa mais recente | 877 |
+
+No destino: 290.689 boletins (`nota_aluno`), 9.024.599 notas por componente e
+etapa (as recuperações semestrais ficam na mesma linha do bimestre), 9.408.994
+faltas por componente e etapa e 1.710.199 médias, todas bloqueadas.
+
+**Situação por componente nas médias gravadas:**
+
+| Ano | Aprovado | Reprovado | Reprovado por faltas | Aprovado pelo conselho | Em andamento |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 2024 | 1.202.014 | 221.681 | 87.038 | 384 | 519 |
+| 2025 (só matrículas encerradas) | 49.530 | 117.879 | 31.130 | 11 | 13 |
+
+Em 2025 só entram os resultados das 23.854 matrículas já encerradas na cópia:
+46% transferências, 31% aprovações e 10% abandonos. O resultado do componente
+de quem saiu no meio do ano é o que o SIMAED gravou na saída, por isso a
+proporção de reprovações é alta.
+Com uma cópia do SIMAED posterior ao encerramento, os resultados de 2025 entram
+completos.
+
+**Decisões e achados:**
+
+- **Notas em ponto flutuante.** O SIMAED grava 1,1 como `1.1000000000000001`.
+  O valor é arredondado a 4 casas, a precisão de
+  `nota_componente_curricular.nota` (a primeira carga falhou porque o texto
+  não cabia em `nota_arredondada`, de 10 caracteres).
+- **Novo Ensino Médio.** O lançamento anual vai para a etapa 4
+  (`etapa_lancamento_unico`), porque as turmas têm módulos de 4 bimestres.
+- **Média bloqueada.** O i-Educar não reproduz o cálculo do SIMAED (ver "Regras
+  de avaliação"): a média e a situação vão como o SIMAED gravou, com
+  `bloqueada = true`.
+- **Faltas abonadas.** A quantidade gravada é faltas menos abonadas (161 mil
+  fichas com abono), porque o i-Educar calcula a frequência pela quantidade e
+  não tem abono.
+- **Sem de-para por linha.** As três etapas gravam em SQL (`INSERT ... SELECT`
+  com upsert) a partir de `acre.mapa_divisao` e `acre.mapa_componente`
+  (migration `2026_12_22_000005`). A conferência procura cada linha da origem
+  no destino, com o mesmo valor (`ConferePorDestino`).
+- **Desempenho.** Depois de inserir milhões de linhas, as estatísticas ficam
+  desatualizadas e o planejador escolhe planos ruins: as etapas rodam `ANALYZE`
+  no fim. Um `EXISTS` dentro de `CASE` (que o PostgreSQL não transforma em
+  junção) fez a etapa de resultados levar quase 4 h; com junção, 4 min.
+
 ## Pendências
 
 - **Conferência:** com uma cópia do SIMAED posterior ao encerramento de 2025, a
@@ -524,6 +600,20 @@ longos de itinerários.
     lançamento;
   - a recuperação especial (RE) dos pacotes antigos e a progressão parcial não
     têm equivalente nas regras criadas.
+- **Notas e resultados:**
+  - os resultados de 2025 esperam uma cópia do SIMAED posterior ao
+    encerramento do ano;
+  - os 246.577 resultados de alunos que trocaram de etapa no ano não têm
+    matrícula no SIMAED; vale perguntar ao CAEd se são fichas da matrícula
+    antiga, que o i-Educar não precisa;
+  - o 1º ano tem regra "sem nota" e conceito em `nota_arredondada`: se a SEE
+    quiser o conceito no boletim do i-Educar, a regra do 1º ano precisa virar
+    conceitual, com a tabela de conceitos do SIMAED;
+  - ainda sem frequência por aula (`aula`), pareceres e o resultado final da
+    matrícula (`resultado_final`).
+  - a conferência dessas três etapas leva cerca de 1 h 30 (cruza 22 milhões de
+    linhas com o destino); a diferença é zero em todas, mas a consulta pode
+    ficar mais rápida.
 - **Componentes:** a carga da série e da escola é a da matriz mais usada no
   ano mais recente; componentes optativos (`grupo_optativas_id`), componente
   pai e "compõe resultado" (3.488 itens com 0) ainda não foram tratados. Os

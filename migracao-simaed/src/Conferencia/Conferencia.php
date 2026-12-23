@@ -2,6 +2,7 @@
 
 namespace Acre\MigracaoSimaed\Conferencia;
 
+use Acre\MigracaoSimaed\Carga\ConferePorDestino;
 use Acre\MigracaoSimaed\Carga\DeParaSimaed;
 use Acre\MigracaoSimaed\Carga\Etapa;
 use Acre\MigracaoSimaed\Carga\ExecutorDeCarga;
@@ -10,7 +11,8 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Conferência básica de cada etapa: toda linha da área intermediária precisa
- * terminar gravada (de-para) ou rejeitada com motivo.
+ * terminar gravada (de-para) ou rejeitada com motivo. Nas etapas de grande
+ * volume (ConferePorDestino), "gravada" é a linha encontrada no destino.
  *
  * As conferências contra os snapshots do Conecta (matrículas por escola,
  * rendimento, turmas, fluxo) entram aqui quando as etapas de matrícula
@@ -40,12 +42,16 @@ final class Conferencia
             ? $etapa->origem()->count()
             : null;
 
-        $dePara = $this->dePara->contar($etapa->entidade());
-
         $ultimaCarga = DB::table('acre.carga_simaed')
             ->where('etapa', $etapa->nome())
             ->where('status', ExecutorDeCarga::CONCLUIDA)
             ->max('id');
+
+        $dePara = match (true) {
+            !$etapa instanceof ConferePorDestino => $this->dePara->contar($etapa->entidade()),
+            $ultimaCarga === null || $staging === null => 0,
+            default => $etapa->contarGravadas((int) $ultimaCarga),
+        };
 
         $rejeicoes = $ultimaCarga === null
             ? 0

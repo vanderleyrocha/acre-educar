@@ -3,11 +3,13 @@
 namespace Acre\MigracaoSimaed\Carga\Etapas;
 
 use Acre\MigracaoSimaed\Carga\Auditoria;
+use Acre\MigracaoSimaed\Carga\Avaliacao\NomeDeComponente;
 use Acre\MigracaoSimaed\Carga\Carga;
 use Acre\MigracaoSimaed\Carga\Contexto;
 use Acre\MigracaoSimaed\Carga\EtapaSimaed;
 use Acre\MigracaoSimaed\Carga\Ofertas;
 use Acre\MigracaoSimaed\Staging\Staging;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -144,9 +146,8 @@ final class ComponentesTurma extends EtapaSimaed
     /**
      * Linhas da origem com a matriz, a etapa do programa e o nome normalizado.
      */
-    private function ler(): \Illuminate\Database\Query\Builder
+    private function ler(): Builder
     {
-        $normalizar = fn (string $coluna) => "trim(regexp_replace(upper(translate(trim({$coluna}), 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ', 'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC')), '[^A-Z0-9]+', ' ', 'g'))";
 
         return DB::table(Staging::SCHEMA . '.turma_componente as tc')
             ->leftJoin(Staging::SCHEMA . '.programa_pedagogico as pp', 'pp.programa_id', '=', 'tc.programa_id')
@@ -158,9 +159,9 @@ final class ComponentesTurma extends EtapaSimaed
             ->selectRaw(implode(', ', [
                 'tc.turma_componente_id', 'tc.turma_id', 'tc.disciplina_id', 'tc.componente', 'pp.etapa_id',
                 'pc.carga_horas', 'pc.carga_minutos', 'pc.aulas_semanais', 'pc.duracao_aula_minutos',
-                "EXISTS (SELECT 1 FROM simaed.turma_etapa te WHERE te.turma_id = tc.turma_id AND te.etapa_id = pp.etapa_id) AS etapa_da_turma",
-                "{$normalizar('tc.componente')} AS nome_normalizado",
-                "(tc.disciplina_id IS NULL OR {$normalizar('tc.componente')} IS DISTINCT FROM {$normalizar('d.nome')}) AS propria",
+                'EXISTS (SELECT 1 FROM simaed.turma_etapa te WHERE te.turma_id = tc.turma_id AND te.etapa_id = pp.etapa_id) AS etapa_da_turma',
+                NomeDeComponente::sql('tc.componente') . ' AS nome_normalizado',
+                NomeDeComponente::proprioSql('tc.disciplina_id', 'tc.componente', 'd.nome') . ' AS propria',
             ]));
     }
 

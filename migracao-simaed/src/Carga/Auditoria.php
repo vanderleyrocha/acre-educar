@@ -35,13 +35,16 @@ final class Auditoria
             DB::statement("ALTER TABLE {$trigger->tabela} DISABLE TRIGGER \"{$trigger->nome}\"");
         }
 
-        try {
-            return $carga();
-        } finally {
-            foreach ($triggers as $trigger) {
-                DB::statement("ALTER TABLE {$trigger->tabela} ENABLE TRIGGER \"{$trigger->nome}\"");
-            }
+        // Se a carga falhar, a transação já está interrompida: religar os
+        // triggers daria outro erro e esconderia o original. O rollback da
+        // transação desfaz o desligamento.
+        $resultado = $carga();
+
+        foreach ($triggers as $trigger) {
+            DB::statement("ALTER TABLE {$trigger->tabela} ENABLE TRIGGER \"{$trigger->nome}\"");
         }
+
+        return $resultado;
     }
 
     /**

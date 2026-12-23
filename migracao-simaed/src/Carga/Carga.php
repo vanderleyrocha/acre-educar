@@ -72,6 +72,22 @@ final class Carga
         $this->dePara->registrar($entidade, $idSimaed, $idIeducar, $this->id);
     }
 
+    /**
+     * Conta linhas gravadas em SQL, sem de-para (etapas ConferePorDestino).
+     */
+    public function registrarGravadas(int $quantidade): void
+    {
+        $this->gravadas += $quantidade;
+    }
+
+    /**
+     * Conta rejeições inseridas em acre.carga_rejeicao diretamente em SQL.
+     */
+    public function registrarRejeicoes(int $quantidade): void
+    {
+        $this->rejeitadas += $quantidade;
+    }
+
     public function dePara(): DeParaSimaed
     {
         return $this->dePara;

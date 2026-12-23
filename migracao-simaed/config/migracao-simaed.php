@@ -1,17 +1,20 @@
 <?php
 
 use Acre\MigracaoSimaed\Carga\Etapas\Alunos;
-use Acre\MigracaoSimaed\Carga\Etapas\ComponentesTurma;
 use Acre\MigracaoSimaed\Carga\Etapas\AnosLetivos;
+use Acre\MigracaoSimaed\Carga\Etapas\ComponentesTurma;
 use Acre\MigracaoSimaed\Carga\Etapas\Disciplinas;
 use Acre\MigracaoSimaed\Carga\Etapas\Enturmacoes;
 use Acre\MigracaoSimaed\Carga\Etapas\Escolas;
 use Acre\MigracaoSimaed\Carga\Etapas\EscolasEtapas;
 use Acre\MigracaoSimaed\Carga\Etapas\EtapasDeEnsino;
+use Acre\MigracaoSimaed\Carga\Etapas\Faltas;
 use Acre\MigracaoSimaed\Carga\Etapas\Matriculas;
 use Acre\MigracaoSimaed\Carga\Etapas\MotivosEncerramento;
+use Acre\MigracaoSimaed\Carga\Etapas\Notas;
 use Acre\MigracaoSimaed\Carga\Etapas\Regionais;
 use Acre\MigracaoSimaed\Carga\Etapas\RegrasAvaliacao;
+use Acre\MigracaoSimaed\Carga\Etapas\ResultadosComponente;
 use Acre\MigracaoSimaed\Carga\Etapas\Turmas;
 use Acre\MigracaoSimaed\Carga\Etapas\Turnos;
 
@@ -81,6 +84,11 @@ return [
         // 6 Matrículas
         Matriculas::class,
         Enturmacoes::class,
+        // 7 Diário
+        Notas::class,
+        Faltas::class,
+        // 8 Resultados
+        ResultadosComponente::class,
     ],
 
     /*
@@ -122,6 +130,13 @@ return [
     'media_aprovacao' => 7,
 
     'porcentagem_presenca' => 75,
+
+    /*
+     * Etapa do i-Educar que recebe a nota de um critério com uma só divisão
+     * normal (o lançamento anual do Novo Ensino Médio), já que as turmas têm
+     * módulos de 4 bimestres.
+     */
+    'etapa_lancamento_unico' => 4,
 
     /*
      * Tipo de atendimento da turma no SIMAED => local de funcionamento
