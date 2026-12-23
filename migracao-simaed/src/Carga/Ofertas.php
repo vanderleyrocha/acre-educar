@@ -67,7 +67,7 @@ final class Ofertas
      * @param  list<int>  $anos
      * @return list<int>
      */
-    private static function normalizar(array $anos): array
+    public static function normalizar(array $anos): array
     {
         $anos = array_values(array_unique($anos));
         sort($anos);
@@ -78,7 +78,7 @@ final class Ofertas
     /**
      * @param  list<int>  $valores
      */
-    private static function arrayPostgres(array $valores): string
+    public static function arrayPostgres(array $valores): string
     {
         return '{' . implode(',', $valores) . '}';
     }

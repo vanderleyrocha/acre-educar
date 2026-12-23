@@ -1,6 +1,7 @@
 <?php
 
 use Acre\MigracaoSimaed\Carga\Etapas\Alunos;
+use Acre\MigracaoSimaed\Carga\Etapas\ComponentesTurma;
 use Acre\MigracaoSimaed\Carga\Etapas\AnosLetivos;
 use Acre\MigracaoSimaed\Carga\Etapas\Disciplinas;
 use Acre\MigracaoSimaed\Carga\Etapas\Enturmacoes;
@@ -76,6 +77,7 @@ return [
         Alunos::class,
         // 5 Turmas
         Turmas::class,
+        ComponentesTurma::class,
         // 6 Matrículas
         Matriculas::class,
         Enturmacoes::class,

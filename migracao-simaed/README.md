@@ -31,6 +31,7 @@ dispensas). As demais entram na ordem do plano.
 | 6 | `matriculas` | `matricula` | `pmieducar.matricula`: situação pelo motivo de encerramento, data de saída, tipo de abandono, última matrícula do aluno; grava em lote | `matricula` |
 | 6 | `enturmacoes` | `enturmacao` | `pmieducar.matricula_turma`: sequência, remanejamento e indicadores de saída (transferido, abandono, falecido, reclassificado) | `enturmacao` |
 | 5 | `turmas` | `turma` + `turma_etapa` + `periodo_letivo` | `pmieducar.turma`, `turma_serie` (multisseriadas) e `turma_modulo` (cursos semestrais); garante a oferta da série na escola | `turma` |
+| 5 | `componentes_turma` | `turma_componente` + `programa_componente` + `programa_pedagogico` | `modules.componente_curricular_turma` (componentes de cada turma), `componente_curricular_ano_escolar` (matriz da série) e `pmieducar.escola_serie_disciplina` (matriz na escola), com carga horária, horas por falta, aulas por semana e anos letivos; cria componentes próprios para os itens de nome diferente da disciplina | `turma_componente`, `componente` |
 
 Regras de cada etapa estão no comentário da classe, em `src/Carga/Etapas`. As
 tabelas de equivalência (turnos, motivos, modalidades, áreas da BNCC, tipo de
@@ -94,6 +95,7 @@ calculada sem eles. Para os anos já carregados, a carga é idempotente.
 $anos = 'ano_letivo IN (2024, 2025)'
 .\scripts\extrair-views.ps1 -Views turma,matricula -Saida $o -Filtro $anos
 .\scripts\extrair-views.ps1 -Views turma_etapa -Saida $o -Filtro "turma_id IN (SELECT turma_id FROM integracao.turma WHERE $anos)"
+.\scripts\extrair-views.ps1 -Views turma_componente -Saida $o -Filtro "turma_id IN (SELECT turma_id FROM integracao.turma WHERE $anos)"
 .\scripts\extrair-views.ps1 -Views enturmacao -Saida $o -Filtro "matricula_id IN (SELECT matricula_id FROM integracao.matricula WHERE $anos)"
 .\scripts\extrair-views.ps1 -Views aluno,aluno_responsavel -Saida $o -Filtro "aluno_id IN (SELECT aluno_id FROM integracao.matricula WHERE $anos)"
 ```
@@ -202,9 +204,9 @@ php artisan acre:simaed:conferir-conecta 2025 --saida=conferencia-2025.md
 | 0 Domínios | conceitos, itinerários, habilidades, sequência entre séries |
 | 1 Rede | espaços físicos; endereço, telefone e gestor das escolas (dependem de endereços e pessoas) |
 | 2 Calendário | eventos |
-| 3 Currículo | programas pedagógicos e componentes |
+| 3 Currículo | componentes optativos, componente pai e "compõe resultado" |
 | 4 Pessoas | alunos (depois da unificação), responsáveis, necessidades, servidores |
-| 5 Turmas | componentes da turma, docentes, auxiliares |
+| 5 Turmas | docentes, auxiliares, aulas previstas e lecionadas |
 | 6 Matrículas | matrículas, enturmações, dependências, dispensas, chave de notas |
 | 7 a 9 | diário (notas e faltas), resultados (média final e situação como o SIMAED gravou), históricos |
 
@@ -454,6 +456,44 @@ resultados vai trazer a média final e a situação **como o SIMAED gravou**, se
 recálculo pelo i-Educar; o cálculo exato fica para o diário do Acre
 (`acre/diario`), que vai calcular os anos seguintes.
 
+### Componentes da turma e matriz curricular (22/12/2026)
+
+Extração de `turma_componente` só das turmas de 2024 e 2025 (174.595 linhas,
+filtro `turma_id IN (SELECT turma_id FROM integracao.turma WHERE ano_letivo IN
+(2024, 2025))`), em 2 s; carga em 32 s; conferência sem diferença.
+
+| Medida | Resultado |
+| --- | --- |
+| Componentes de turma lidos / gravados / rejeitados | 174.595 / 174.278 / 317 (todos de turmas rejeitadas na etapa de turmas) |
+| Linhas em `componente_curricular_turma` | 147.969, em 15.063 turmas (as multisseriadas têm o componente uma vez) |
+| Matriz da série (`componente_curricular_ano_escolar`) | 544 pares componente × série |
+| Matriz na escola (`escola_serie_disciplina`) | 54.139 |
+| Componentes próprios criados | 143, em 6.403 turmas |
+| Turmas sem componente | 17, de 2025; também não têm componente no SIMAED |
+
+**Componente do SIMAED não é disciplina.** O componente do SIMAED é um item
+da matriz, com nome próprio, ligado a uma disciplina ("área de conhecimento").
+No Novo Ensino Médio, vários itens da mesma matriz caem na mesma disciplina:
+só em "OUTRAS" há 33 nomes (Projeto de Vida, Eletiva, Estudo Orientado, Rotas
+e Trilhas), e há trilhas em Matemática e Língua Portuguesa. Ligar o item só à
+disciplina juntaria esses componentes, e as notas deles iam colidir. Por isso:
+
+- o item com o nome da disciplina (sem acentos, maiúsculas nem pontuação) usa
+  o componente da disciplina: 88% das linhas;
+- o item com outro nome vira um componente próprio, pela chave "disciplina +
+  nome", na área e com o código do Censo da disciplina. Nenhuma turma ficou
+  com dois itens no mesmo componente;
+- o AEE (413 linhas, sem disciplina) vira um componente da área padrão.
+
+O i-Educar lista os componentes da turma pela tabela da turma
+(`App_Model_IedFinder::getComponentesTurma`), com as cargas da matriz. Nomes
+abreviados de itinerários ("MAT 3U1S1/2", "CHSA - 2U1S1/2") viram componentes
+com esse nome: a SEE pode querer renomeá-los.
+
+**Migration nova:** a chave do SIMAED no de-para, nas rejeições e nos avisos
+passou de 60 para 255 caracteres (`2026_12_22_000004`), por causa dos nomes
+longos de itinerários.
+
 ## Pendências
 
 - **Conferência:** com uma cópia do SIMAED posterior ao encerramento de 2025, a
@@ -484,6 +524,11 @@ recálculo pelo i-Educar; o cálculo exato fica para o diário do Acre
     lançamento;
   - a recuperação especial (RE) dos pacotes antigos e a progressão parcial não
     têm equivalente nas regras criadas.
+- **Componentes:** a carga da série e da escola é a da matriz mais usada no
+  ano mais recente; componentes optativos (`grupo_optativas_id`), componente
+  pai e "compõe resultado" (3.488 itens com 0) ainda não foram tratados. Os
+  143 componentes próprios e os nomes abreviados de itinerários precisam de
+  revisão da SEE.
 - **Turmas:** ainda sem docentes, itinerário formativo e código INEP (vazio no
   SIMAED de 2022 em diante). As 545 turmas encerradas no SIMAED não têm
   equivalente direto no i-Educar.
