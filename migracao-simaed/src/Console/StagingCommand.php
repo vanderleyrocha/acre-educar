@@ -25,7 +25,7 @@ class StagingCommand extends Command
                 $this->info("simaed.{$view}: {$linhas} linha(s) carregada(s).");
             } catch (Throwable $exception) {
                 $falhas++;
-                $this->error("{$view}: {$exception->getMessage()}");
+                $this->error("{$view}: " . mb_strimwidth($exception->getMessage(), 0, 1000, '…'));
             }
         }
 

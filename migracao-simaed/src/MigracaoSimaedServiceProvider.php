@@ -3,7 +3,9 @@
 namespace Acre\MigracaoSimaed;
 
 use Acre\MigracaoSimaed\Console\CarregarCommand;
+use Acre\MigracaoSimaed\Console\ConectaRetratoCommand;
 use Acre\MigracaoSimaed\Console\ConferirCommand;
+use Acre\MigracaoSimaed\Console\ConferirConectaCommand;
 use Acre\MigracaoSimaed\Console\StagingCommand;
 use Acre\MigracaoSimaed\Staging\CarregadorStaging;
 use Illuminate\Support\ServiceProvider;
@@ -28,6 +30,8 @@ class MigracaoSimaedServiceProvider extends ServiceProvider
                 StagingCommand::class,
                 CarregarCommand::class,
                 ConferirCommand::class,
+                ConectaRetratoCommand::class,
+                ConferirConectaCommand::class,
             ]);
         }
     }

@@ -10,6 +10,8 @@ use Acre\MigracaoSimaed\Carga\Etapas\MotivosEncerramento;
 use Acre\MigracaoSimaed\Carga\Etapas\Turmas;
 use Acre\MigracaoSimaed\Carga\Etapas\Turnos;
 use Acre\MigracaoSimaed\Carga\ExecutorDeCarga;
+use Acre\MigracaoSimaed\Conecta\ConferenciaConecta;
+use Acre\MigracaoSimaed\Conecta\RelatorioConferencia;
 use Acre\MigracaoSimaed\Conferencia\Conferencia;
 use Database\Factories\LegacyInstitutionFactory;
 use Database\Factories\LegacyUserFactory;
@@ -167,6 +169,38 @@ it('marca remanejamento e saída nas enturmações', function () {
         ->and($enturmacao(70006)['ativo'])->toBe(0)
         ->and($dePara->buscar('enturmacao', 70007))->toBeNull()
         ->and($dePara->buscar('enturmacao', 70008))->toBeNull();
+});
+
+it('confere as matrículas carregadas contra o retrato do Conecta', function () {
+    app(ExecutorDeCarga::class)->executar();
+
+    $conecta = fn (int $id, ?int $ra, string $situacao, ?int $turma = 1001) => [
+        'ano' => 2025, 'id_matricula_simaed' => $id, 'ra' => $ra, 'censo' => 12000100,
+        'cod_turma' => $turma, 'situacao' => $situacao, 'data_matricula' => '2025-02-10',
+    ];
+
+    DB::table('conecta.matricula')->insert([
+        $conecta(9002, 502, 'Transferido'),       // carregada, mesma turma
+        $conecta(9004, 504, 'Aprovado'),          // carregada, mesma turma
+        $conecta(9001, 501, 'Aprovado', 1001),    // carregada, mas a turma final no i-Educar é a 1002
+        $conecta(9006, 506, 'Aprovado'),          // rejeitada na carga (motivo pendente)
+        $conecta(9999, 777, 'Aprovado'),          // só no Conecta
+    ]);
+    DB::table('acre.retrato_conecta')->insert(['ano' => 2025, 'banco' => 'teste', 'linhas' => 5, 'extraido_em' => now()]);
+
+    $r = app(ConferenciaConecta::class)->executar(2025);
+    $classificacao = collect($r['classificacao'])->mapWithKeys(fn ($l) => ["{$l->origem}|{$l->carga}" => (int) $l->matriculas])->all();
+
+    expect($classificacao)->toMatchArray([
+        'nos dois|carregada' => 3,
+        'nos dois|rejeitada' => 1,
+        'só no Conecta|não carregada' => 1,
+        'só no SIMAED|carregada' => 4,     // 9003, 9005, 9007, 9008
+        'só no SIMAED|rejeitada' => 2,     // 9009 e 9010
+    ])
+        ->and([(int) $r['coerencia']->matriculas, (int) $r['coerencia']->escola_igual, (int) $r['coerencia']->aluno_igual, (int) $r['coerencia']->turma_igual])
+        ->toBe([3, 3, 3, 2])
+        ->and(RelatorioConferencia::markdown($r))->toContain('Das 5 matrículas do Conecta, 3 (60,00%) estão no i-Educar.');
 });
 
 it('não duplica nada quando a carga roda de novo', function () {

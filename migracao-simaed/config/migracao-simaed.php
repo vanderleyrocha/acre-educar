@@ -215,4 +215,13 @@ return [
      */
     'tipo_regional' => 'Secretaria Municipal de Educação',
 
+    /*
+     * Conferência com o Conecta: .env do Conecta, de onde a conexão MySQL é
+     * lida na hora (nada é copiado para a configuração do i-Educar), e data da
+     * cópia do SIMAED em uso, para separar o que o Conecta recebeu depois dela.
+     */
+    'env_conecta' => env('ACRE_CONECTA_ENV'),
+
+    'data_copia_simaed' => env('ACRE_SIMAED_DATA_COPIA', '2025-12-01'),
+
 ];

@@ -81,6 +81,31 @@ toda linha da área intermediária gravada ou rejeitada com motivo
    php artisan acre:simaed:conferir
    ```
 
+## Conferência com o Conecta
+
+O código da matrícula do SIMAED é o mesmo no Conecta (`id_matricula_simaed`),
+na área intermediária e no de-para. Isso permite conferir a migração linha a
+linha (seção 5.3 do plano):
+
+```bash
+# 1. Retrato do Conecta: copia para conecta.matricula as colunas de controle
+#    (códigos, escola, turma, etapa, situação e datas), sem dados pessoais.
+php artisan acre:conecta:retrato 2025 --env=C:/laragon/www/pedemeia/.env
+
+# 2. Conferência, com relatório em Markdown
+php artisan acre:simaed:conferir-conecta 2025 --saida=conferencia-2025.md
+```
+
+- As credenciais do Conecta são lidas do `.env` dele na hora (`--env` ou
+  `ACRE_CONECTA_ENV`): nada é copiado para a configuração do i-Educar. A
+  sessão no MySQL é só de leitura.
+- A leitura é feita por PDO, fora das conexões do Laravel: o pacote
+  `staudenmeir/laravel-cte`, usado pelo núcleo, troca a conexão MySQL por uma
+  classe que chama `setFetchMode()`, que o Laravel 13 não tem mais.
+- O relatório traz: cada matrícula classificada (nos dois, só no Conecta, só no
+  SIMAED; carregada, rejeitada); se escola, aluno e turma no i-Educar são os
+  mesmos do Conecta; situação no Conecta × no i-Educar; e matrículas por escola.
+
 ## Decisões de desenho
 
 - **Extração por arquivo, não por conexão.** O PHP do i-Educar não tem driver
@@ -131,6 +156,8 @@ toda linha da área intermediária gravada ou rejeitada com motivo
 | `acre.de_para_simaed` | Id do SIMAED → id do i-Educar, por entidade |
 | `acre.carga_rejeicao` | Linhas rejeitadas, com motivo e detalhe |
 | `acre.carga_aviso` | Linhas gravadas que merecem revisão, com tipo, motivo e detalhe |
+| `conecta.matricula` | Retrato do Conecta: colunas de controle das matrículas, por ano |
+| `acre.retrato_conecta` | Cada retrato do Conecta: ano, banco, linhas, data dos dados |
 
 ## Como criar uma etapa
 
@@ -291,15 +318,46 @@ coluna `situacao` que colidia com um apelido da consulta (o teste passou a ter
 essa coluna); e a marca de última matrícula ficava numa matrícula rejeitada em
 72 alunos.
 
+### Conferência de 2025 com o Conecta (22/12/2026)
+
+Retrato do Conecta com 147.781 matrículas de 2025 (dados até 22/12/2026),
+conferido contra a cópia do SIMAED de 01/12/2025. Retrato e conferência levam
+9 s cada.
+
+| Medida | Resultado |
+| --- | --- |
+| Matrículas do Conecta que estão no i-Educar | 147.230 de 147.781 (99,63%) |
+| Delas, com a mesma escola / o mesmo aluno / a mesma turma | 100% / 100% / 99,87% |
+| Do Conecta, rejeitadas na carga (motivo pendente) | 6 |
+| Só no Conecta (não estão na cópia do SIMAED) | 545, das quais 47 matriculadas depois da cópia |
+| Só na cópia do SIMAED | 15.011 (14.485 carregadas e 526 rejeitadas): 7.241 da educação especial (AEE), 4.806 transferidas, 565 canceladas, 412 desistentes da chamada pública ou com vínculo a ela, e outras |
+
+Leitura (HIPÓTESES a confirmar com o Conecta):
+
+- o Conecta não guarda a educação especial (AEE) nem matrículas canceladas, e
+  parte das transferidas, o que explica a maior parte das 15.011;
+- as 498 matrículas do Conecta feitas antes da cópia, mas ausentes dela, podem
+  ter sido excluídas no SIMAED depois de importadas pelo Conecta;
+- nas situações, 122 mil matrículas finalizadas no Conecta (aprovado,
+  reprovado, desistente, transferido) estão em andamento no i-Educar: efeito da
+  data da cópia do SIMAED, anterior ao encerramento do ano. As divergências
+  restantes (por exemplo, transferido no Conecta e desistente no i-Educar)
+  somam 284 matrículas.
+- Por escola, 141 escolas têm o mesmo número de matrículas e 442 têm mais no
+  i-Educar, pelos motivos acima.
+
 ## Pendências
 
+- **Conferência:** com uma cópia do SIMAED posterior ao encerramento de 2025, a
+  comparação de situações fica direta. Vale filtrar o escopo do Conecta (sem
+  AEE e canceladas) no relatório por escola.
 - **Matrículas:**
   - as 532 matrículas dos motivos pendentes (S6) entram quando a SEE decidir;
   - as 837 matrículas ativas em dobro precisam de revisão nas escolas;
   - ainda sem dependências, dispensas, itinerário por matrícula e semestre da
     EJA;
-  - **falta a conferência contra o Conecta** (quantitativos por escola, etapa e
-    situação, rendimento e `id_matricula_simaed` linha a linha).
+  - o rendimento (taxas de aprovação, reprovação e abandono) só pode ser
+    comparado com uma cópia do SIMAED posterior ao encerramento do ano.
 - **Alunos:**
   - os responsáveis entram só como nome (`nome_mae`, `nome_pai`,
     `nome_responsavel`, `aluno.nm_mae`, `aluno.nm_pai`): as pessoas deles, o
