@@ -3,9 +3,11 @@
 use Acre\MigracaoSimaed\Carga\Etapas\Alunos;
 use Acre\MigracaoSimaed\Carga\Etapas\AnosLetivos;
 use Acre\MigracaoSimaed\Carga\Etapas\Disciplinas;
+use Acre\MigracaoSimaed\Carga\Etapas\Enturmacoes;
 use Acre\MigracaoSimaed\Carga\Etapas\Escolas;
 use Acre\MigracaoSimaed\Carga\Etapas\EscolasEtapas;
 use Acre\MigracaoSimaed\Carga\Etapas\EtapasDeEnsino;
+use Acre\MigracaoSimaed\Carga\Etapas\Matriculas;
 use Acre\MigracaoSimaed\Carga\Etapas\MotivosEncerramento;
 use Acre\MigracaoSimaed\Carga\Etapas\Regionais;
 use Acre\MigracaoSimaed\Carga\Etapas\Turmas;
@@ -71,6 +73,9 @@ return [
         Alunos::class,
         // 5 Turmas
         Turmas::class,
+        // 6 Matrículas
+        Matriculas::class,
+        Enturmacoes::class,
     ],
 
     /*

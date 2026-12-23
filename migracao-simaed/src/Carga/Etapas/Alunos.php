@@ -284,44 +284,15 @@ final class Alunos extends EtapaSimaed
      */
     private function descarregar(array $tabelas): void
     {
-        $this->upsert('cadastro.pessoa', $tabelas['pessoa'], ['idpes'], ['nome', 'tipo', 'situacao']);
-        $this->upsert('cadastro.fisica', $tabelas['fisica'], ['idpes'], [
+        self::upsert('cadastro.pessoa', $tabelas['pessoa'], ['idpes'], ['nome', 'tipo', 'situacao']);
+        self::upsert('cadastro.fisica', $tabelas['fisica'], ['idpes'], [
             'data_nasc', 'sexo', 'nacionalidade', 'idmun_nascimento', 'cpf', 'nis_pis_pasep', 'sus', 'nome_social',
             'zona_localizacao_censo', 'povo_indigena_educacenso_id', 'nome_mae', 'nome_pai', 'nome_responsavel', 'ativo',
         ]);
-        $this->upsert('cadastro.documento', $tabelas['documento'], ['idpes'], ['rg']);
-        $this->upsert('cadastro.fisica_raca', $tabelas['raca'], ['ref_idpes'], ['ref_cod_raca']);
-        $this->upsert('pmieducar.aluno', $tabelas['aluno'], ['cod_aluno'], ['ref_idpes', 'ativo', 'aluno_estado_id', 'nm_mae', 'nm_pai', 'updated_at']);
-        $this->upsert('modules.educacenso_cod_aluno', $tabelas['inep'], ['cod_aluno', 'cod_aluno_inep'], ['nome_inep', 'updated_at']);
-    }
-
-    /**
-     * @param  list<array<string, mixed>>  $linhas
-     * @param  list<string>  $chave
-     * @param  list<string>  $atualizar
-     */
-    private function upsert(string $tabela, array $linhas, array $chave, array $atualizar): void
-    {
-        foreach (array_chunk($linhas, (int) config('migracao-simaed.tamanho_lote_gravacao', 1000)) as $lote) {
-            DB::table($tabela)->upsert($lote, $chave, $atualizar);
-        }
-    }
-
-    /**
-     * Reserva n valores da sequência de uma vez.
-     *
-     * @return list<int>
-     */
-    private static function reservar(string $sequencia, int $quantidade): array
-    {
-        if ($quantidade === 0) {
-            return [];
-        }
-
-        return array_map(
-            fn ($linha) => (int) $linha->id,
-            DB::select('SELECT nextval(?::regclass) AS id FROM generate_series(1, ?)', [$sequencia, $quantidade])
-        );
+        self::upsert('cadastro.documento', $tabelas['documento'], ['idpes'], ['rg']);
+        self::upsert('cadastro.fisica_raca', $tabelas['raca'], ['ref_idpes'], ['ref_cod_raca']);
+        self::upsert('pmieducar.aluno', $tabelas['aluno'], ['cod_aluno'], ['ref_idpes', 'ativo', 'aluno_estado_id', 'nm_mae', 'nm_pai', 'updated_at']);
+        self::upsert('modules.educacenso_cod_aluno', $tabelas['inep'], ['cod_aluno', 'cod_aluno_inep'], ['nome_inep', 'updated_at']);
     }
 
     /**

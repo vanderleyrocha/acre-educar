@@ -37,6 +37,37 @@ abstract class EtapaSimaed implements Etapa
     }
 
     /**
+     * Grava as linhas em blocos de migracao-simaed.tamanho_lote_gravacao.
+     *
+     * @param  list<array<string, mixed>>  $linhas
+     * @param  list<string>  $chave
+     * @param  list<string>  $atualizar
+     */
+    protected static function upsert(string $tabela, array $linhas, array $chave, array $atualizar): void
+    {
+        foreach (array_chunk($linhas, (int) config('migracao-simaed.tamanho_lote_gravacao', 1000)) as $lote) {
+            DB::table($tabela)->upsert($lote, $chave, $atualizar);
+        }
+    }
+
+    /**
+     * Reserva n valores da sequência de uma vez.
+     *
+     * @return list<int>
+     */
+    protected static function reservar(string $sequencia, int $quantidade): array
+    {
+        if ($quantidade === 0) {
+            return [];
+        }
+
+        return array_map(
+            fn ($linha) => (int) $linha->id,
+            DB::select('SELECT nextval(?::regclass) AS id FROM generate_series(1, ?)', [$sequencia, $quantidade])
+        );
+    }
+
+    /**
      * Texto aparado; vazio vira nulo.
      */
     protected static function texto(?string $valor, ?int $limite = null): ?string

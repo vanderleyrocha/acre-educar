@@ -10,8 +10,9 @@ executor de etapas e a conferência básica estão prontos e testados. As etapas
 de domínio e de rede (ordens 0 e 1 do plano) estão implementadas, menos as de
 avaliação (conceitos, pacotes e divisões), itinerários, habilidades e espaços
 físicos. Também estão prontos o ano letivo das escolas (ordem 2), os alunos
-(ordem 4, sem responsáveis, endereço e deficiências) e as turmas (ordem 5, sem
-docentes). As demais entram na ordem do plano.
+(ordem 4, sem responsáveis, endereço e deficiências), as turmas (ordem 5, sem
+docentes) e as matrículas e enturmações (ordem 6, sem dependências e
+dispensas). As demais entram na ordem do plano.
 
 ## Etapas implementadas
 
@@ -26,6 +27,8 @@ docentes). As demais entram na ordem do plano.
 | 1 | `escolas_etapas` | `escola_etapa` | `pmieducar.escola_serie` e `escola_curso`, com os anos letivos das matrículas carregadas | `escola_etapa` |
 | 2 | `anos_letivos` | `turma` + `periodo_letivo` | `pmieducar.escola_ano_letivo` e `ano_letivo_modulo`: um ano por escola com turmas; período anual dividido em 4 bimestres de duração igual | `ano_letivo` |
 | 4 | `alunos` | `aluno` + `aluno_responsavel` | `cadastro.pessoa`, `fisica`, `documento`, `fisica_raca`, `pmieducar.aluno` (RA em `aluno_estado_id`), `modules.educacenso_cod_aluno`; unifica cadastros da mesma pessoa; grava em lote | `aluno` |
+| 6 | `matriculas` | `matricula` | `pmieducar.matricula`: situação pelo motivo de encerramento, data de saída, tipo de abandono, última matrícula do aluno; grava em lote | `matricula` |
+| 6 | `enturmacoes` | `enturmacao` | `pmieducar.matricula_turma`: sequência, remanejamento e indicadores de saída (transferido, abandono, falecido, reclassificado) | `enturmacao` |
 | 5 | `turmas` | `turma` + `turma_etapa` + `periodo_letivo` | `pmieducar.turma`, `turma_serie` (multisseriadas) e `turma_modulo` (cursos semestrais); garante a oferta da série na escola | `turma` |
 
 Regras de cada etapa estão no comentário da classe, em `src/Carga/Etapas`. As
@@ -254,8 +257,49 @@ Com `aluno` e `aluno_responsavel` dos alunos das matrículas de 2025
 
 A recarga não duplicou nada e a conferência fechou sem diferença.
 
+### Matrículas e enturmações (22/12/2026)
+
+Com `matricula` (já carregada) e `enturmacao` das matrículas de 2025
+(158.059 linhas, exportadas com
+`-Filtro 'matricula_id IN (SELECT matricula_id FROM integracao.matricula WHERE ano_letivo = 2025)'`):
+
+| Etapa | Lidas | Gravadas | Rejeitadas | Motivo das rejeições |
+| --- | ---: | ---: | ---: | --- |
+| `matriculas` | 162.247 | 161.715 | 532 | motivos de encerramento 14, 22, 99 e 21, à espera da SEE |
+| `enturmacoes` | 158.059 | 157.764 | 295 | 293 de matrículas rejeitadas e 2 da turma sem etapa |
+
+Carga das duas em 61 s; recarga em 56 s, sem duplicar nada. A situação por
+matrícula fecha com o SIMAED:
+
+| Situação no i-Educar | Matrículas | No SIMAED |
+| --- | ---: | --- |
+| em andamento (3) | 130.149 | ativas |
+| transferido (4) | 17.610 | transferido 17.149 + remanejado de modalidade 461 |
+| aprovado (1) | 7.279 | aprovado |
+| abandono (6) | 3.057 | desistente 2.644 + desistente da alocação 298 + alvará 115 |
+| reprovado (2) | 2.816 | reprovado |
+| cancelada (`ativo = 0`) | 566 | matrícula cancelada (indevida) |
+| reclassificado (5) | 177 | reclassificações e avanço escolar |
+| falecido (15) | 61 | falecimento |
+
+Também: 136.308 alunos com matrícula em 2025, cada um com uma única "última
+matrícula"; 837 matrículas regulares ativas em dobro (410 alunos), gravadas
+com o aviso `matricula_ativa_duplicada`.
+
+**Defeitos encontrados na carga real e corrigidos:** a view `matricula` tem uma
+coluna `situacao` que colidia com um apelido da consulta (o teste passou a ter
+essa coluna); e a marca de última matrícula ficava numa matrícula rejeitada em
+72 alunos.
+
 ## Pendências
 
+- **Matrículas:**
+  - as 532 matrículas dos motivos pendentes (S6) entram quando a SEE decidir;
+  - as 837 matrículas ativas em dobro precisam de revisão nas escolas;
+  - ainda sem dependências, dispensas, itinerário por matrícula e semestre da
+    EJA;
+  - **falta a conferência contra o Conecta** (quantitativos por escola, etapa e
+    situação, rendimento e `id_matricula_simaed` linha a linha).
 - **Alunos:**
   - os responsáveis entram só como nome (`nome_mae`, `nome_pai`,
     `nome_responsavel`, `aluno.nm_mae`, `aluno.nm_pai`): as pessoas deles, o
@@ -285,5 +329,5 @@ A recarga não duplicou nada e a conferência fechou sem diferença.
 - **Carga horária** de cursos e séries fica 0 até a etapa de currículo
   (programa pedagógico).
 - **Desempenho:** as etapas de domínio, rede e turmas gravam linha a linha
-  (cerca de 2 minutos para tudo). A de alunos já grava em lote; as de
-  matrícula e diário também precisarão.
+  (cerca de 2 minutos para tudo). As de alunos, matrículas e enturmações
+  gravam em lote; as do diário também precisarão.
