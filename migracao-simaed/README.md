@@ -26,6 +26,7 @@ dispensas). As demais entram na ordem do plano.
 | 1 | `escolas` | `escola` | `cadastro.pessoa`, `cadastro.juridica`, `pmieducar.escola`, `modules.educacenso_cod_escola` | `escola` |
 | 1 | `escolas_etapas` | `escola_etapa` | `pmieducar.escola_serie` e `escola_curso`, com os anos letivos das matrículas carregadas | `escola_etapa` |
 | 2 | `anos_letivos` | `turma` + `periodo_letivo` | `pmieducar.escola_ano_letivo` e `ano_letivo_modulo`: um ano por escola com turmas; período anual dividido em 4 bimestres de duração igual | `ano_letivo` |
+| 3 | `regras_avaliacao` | `pacote_avaliacao` + `divisao_avaliacao` + `programa_pedagogico` + `programa_componente` | `modules.regra_avaliacao` (uma por pacote usado nos anos com turmas), `regra_avaliacao_recuperacao` (recuperações por etapas específicas) e `regra_avaliacao_serie_ano` (pacote dominante da série no ano) | `regra_avaliacao`, `regra_serie_ano` |
 | 4 | `alunos` | `aluno` + `aluno_responsavel` | `cadastro.pessoa`, `fisica`, `documento`, `fisica_raca`, `pmieducar.aluno` (RA em `aluno_estado_id`), `modules.educacenso_cod_aluno`; unifica cadastros da mesma pessoa; grava em lote | `aluno` |
 | 6 | `matriculas` | `matricula` | `pmieducar.matricula`: situação pelo motivo de encerramento, data de saída, tipo de abandono, última matrícula do aluno; grava em lote | `matricula` |
 | 6 | `enturmacoes` | `enturmacao` | `pmieducar.matricula_turma`: sequência, remanejamento e indicadores de saída (transferido, abandono, falecido, reclassificado) | `enturmacao` |
@@ -198,14 +199,14 @@ php artisan acre:simaed:conferir-conecta 2025 --saida=conferencia-2025.md
 
 | Ordem | Etapas |
 | --- | --- |
-| 0 Domínios | conceitos, pacotes e divisões de avaliação (regras de avaliação), itinerários, habilidades, sequência entre séries |
+| 0 Domínios | conceitos, itinerários, habilidades, sequência entre séries |
 | 1 Rede | espaços físicos; endereço, telefone e gestor das escolas (dependem de endereços e pessoas) |
 | 2 Calendário | eventos |
 | 3 Currículo | programas pedagógicos e componentes |
 | 4 Pessoas | alunos (depois da unificação), responsáveis, necessidades, servidores |
 | 5 Turmas | componentes da turma, docentes, auxiliares |
 | 6 Matrículas | matrículas, enturmações, dependências, dispensas, chave de notas |
-| 7 a 9 | diário, resultados, históricos |
+| 7 a 9 | diário (notas e faltas), resultados (média final e situação como o SIMAED gravou), históricos |
 
 As conferências contra os snapshots do Conecta entram em `Conferencia` junto
 com as etapas de matrícula.
@@ -401,6 +402,58 @@ conferência passou de 10 minutos. A busca da última enturmação usava
 `DISTINCT ON` sobre uma CTE sem estatísticas; com `LATERAL ... LIMIT 1`, que
 usa o índice de `matricula_turma`, a conferência leva segundos.
 
+### Regras de avaliação (22/12/2026)
+
+Carga em menos de 1 s: 17 pacotes usados nas matrizes de 2024 e 2025 viraram
+17 regras, sem rejeição; 54 séries e anos ligados a uma regra; conferência sem
+diferença.
+
+| Regra (pacote do SIMAED) | Etapas | Recuperações específicas | Média | Recuperação final |
+| --- | --- | --- | --- | --- |
+| 2º ano EF a 3ª série EM (2024 e 2025) | 4 bimestres | R1 = 1;2, R2 = 3;4, substituem a nota menor | 7 | RA, média 5 |
+| Colégio Militar (2023, ainda usado em 2024) | 4 bimestres | idem | 8 | RF, média 5 |
+| Segmentos EJA (2024 e 2025) | 2 notas | uma para cada nota | 7 | recuperação semestral, média 5 |
+| Novo Ensino Médio | lançamento anual | — | 7 | lançamento final, média 5 (2025) |
+| 1º ano, AEE e projeto de complementação | sem nota | — | — | — |
+| `SIMAED - sem nota` (criada pela etapa) | sem nota | — | — | — |
+
+- **Série e ano.** 21 séries e anos usam mais de um pacote (aviso
+  `varios_pacotes`, com os pacotes e o número de componentes de cada um): ficou
+  o que cobre mais componentes. Na amostra de notas de 2024 (1 aluno em cada
+  20), **99,06%** das notas (283.302 de 285.978) foram lançadas no critério da
+  regra escolhida para a série. As outras 2.676 são, sobretudo, de pacotes do
+  ano anterior que algumas matrizes continuaram usando (1.283 do pacote de 2023
+  do 2º ao 5º ano, 680 do 1º ano) e do Novo Ensino Médio (449).
+- **Sem pacote.** Pré-escolar I e II (2024 e 2025) e educação especial (2024)
+  têm turmas e nenhuma matriz com pacote: receberam a regra `SIMAED - sem nota`
+  (aviso `sem_pacote`).
+- **EJA.** As regras da EJA têm duas etapas, como o módulo "Semestre" das
+  turmas semestrais: isso confirma a hipótese da carga das turmas.
+
+**O cálculo do i-Educar não reproduz o do SIMAED.** A regra do SIMAED,
+reconstruída a partir das notas de 2024 (ver levantamento do SIMAED, 3.3),
+acerta 98,21% das médias finais e 99,84% das aprovações da amostra:
+
+1. a recuperação do semestre substitui **cada** bimestre menor que ela;
+2. a média do semestre é arredondada a uma casa (meio para cima), e a média
+   anual `M` é a média dos dois semestres, arredondada;
+3. com `M` ≥ 7, a média final é `M`; senão, (`M` + RA) / 2, com RA = 0 quando
+   não foi lançada; aprova com 5.
+
+O i-Educar não consegue expressar isso:
+
+- a linguagem das fórmulas (`Se`, `Et`, `Rc`, `E1`…, `+ * / ( ) ? : > <`) não
+  tem máximo nem arredondamento intermediário;
+- a recuperação por etapas específicas substitui as notas das etapas só quando
+  é maior que a **média** delas (`Boletim.php`), e não nota a nota.
+
+As regras criadas são a aproximação mais próxima: média aritmética, fórmula de
+recuperação `(Se / Et + Rc) / 2`, recuperações específicas com "substitui menor
+nota", uma casa decimal e 75% de presença por componente. Por isso a etapa de
+resultados vai trazer a média final e a situação **como o SIMAED gravou**, sem
+recálculo pelo i-Educar; o cálculo exato fica para o diário do Acre
+(`acre/diario`), que vai calcular os anos seguintes.
+
 ## Pendências
 
 - **Conferência:** com uma cópia do SIMAED posterior ao encerramento de 2025, a
@@ -423,9 +476,14 @@ usa o índice de `matricula_turma`, a conferência leva segundos.
 - **Calendário por convenção** (decisão S7 do plano): as datas dos bimestres
   são divididas igualmente no período letivo. Os 92 eventos de calendário do
   SIMAED (feriados, quase todos de 2015) não foram carregados.
-- **Módulos da EJA semestral:** as duas etapas do semestre (Nota 1 e Nota 2)
-  ficam no módulo "Semestre" do i-Educar, que tem duas etapas. HIPÓTESE a
-  validar com as regras de avaliação da EJA.
+- **Regras de avaliação:**
+  - o i-Educar não recalcula a média como o SIMAED (ver "Regras de
+    avaliação"): não usar o recálculo do boletim nos anos migrados;
+  - o Novo Ensino Médio tem lançamento anual, e as turmas dele, módulos de 4
+    bimestres: a etapa de notas precisa decidir em qual etapa gravar o
+    lançamento;
+  - a recuperação especial (RE) dos pacotes antigos e a progressão parcial não
+    têm equivalente nas regras criadas.
 - **Turmas:** ainda sem docentes, itinerário formativo e código INEP (vazio no
   SIMAED de 2022 em diante). As 545 turmas encerradas no SIMAED não têm
   equivalente direto no i-Educar.

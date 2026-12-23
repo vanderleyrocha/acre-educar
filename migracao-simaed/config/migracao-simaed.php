@@ -10,6 +10,7 @@ use Acre\MigracaoSimaed\Carga\Etapas\EtapasDeEnsino;
 use Acre\MigracaoSimaed\Carga\Etapas\Matriculas;
 use Acre\MigracaoSimaed\Carga\Etapas\MotivosEncerramento;
 use Acre\MigracaoSimaed\Carga\Etapas\Regionais;
+use Acre\MigracaoSimaed\Carga\Etapas\RegrasAvaliacao;
 use Acre\MigracaoSimaed\Carga\Etapas\Turmas;
 use Acre\MigracaoSimaed\Carga\Etapas\Turnos;
 
@@ -69,6 +70,8 @@ return [
         EscolasEtapas::class,
         // 2 Calendário
         AnosLetivos::class,
+        // 3 Currículo
+        RegrasAvaliacao::class,
         // 4 Pessoas
         Alunos::class,
         // 5 Turmas
@@ -108,6 +111,15 @@ return [
     'tipo_turma' => 'Regular',
 
     'tipo_boletim' => 1,
+
+    /*
+     * Regras de avaliação: média de aprovação quando o pacote do SIMAED não
+     * tem recuperação parcial com percentual, e frequência mínima por
+     * componente (75% em 2024, ver levantamento do SIMAED, 3.3).
+     */
+    'media_aprovacao' => 7,
+
+    'porcentagem_presenca' => 75,
 
     /*
      * Tipo de atendimento da turma no SIMAED => local de funcionamento
