@@ -134,13 +134,10 @@ final class ConferenciaConecta
                   JOIN acre.de_para_simaed d ON d.entidade = 'matricula' AND d.id_simaed = c.id_matricula_simaed::text
                   JOIN pmieducar.matricula m ON m.cod_matricula = d.id_ieducar
                  WHERE c.ano = :ano
-            ),
-            ultima AS (
-                SELECT DISTINCT ON (mt.ref_cod_matricula) mt.ref_cod_matricula, mt.ref_cod_turma
-                  FROM pmieducar.matricula_turma mt
-                  JOIN base b ON b.cod_matricula = mt.ref_cod_matricula
-                 ORDER BY mt.ref_cod_matricula, mt.sequencial DESC
             )
+            -- Última enturmação por LATERAL + LIMIT 1: usa o índice de
+            -- matricula_turma por matrícula. A versão com DISTINCT ON juntando
+            -- a CTE (sem estatísticas) passou de 10 minutos com dois anos.
             SELECT count(*) AS matriculas,
                    count(*) FILTER (WHERE ece.cod_escola_inep = b.censo) AS escola_igual,
                    count(*) FILTER (WHERE da.id_ieducar = b.ref_cod_aluno) AS aluno_igual,
@@ -149,7 +146,13 @@ final class ConferenciaConecta
               FROM base b
               LEFT JOIN modules.educacenso_cod_escola ece ON ece.cod_escola = b.ref_ref_cod_escola
               LEFT JOIN acre.de_para_simaed da ON da.entidade = 'aluno' AND da.id_simaed = b.ra::text
-              LEFT JOIN ultima u ON u.ref_cod_matricula = b.cod_matricula
+              LEFT JOIN LATERAL (
+                    SELECT mt.ref_cod_turma
+                      FROM pmieducar.matricula_turma mt
+                     WHERE mt.ref_cod_matricula = b.cod_matricula
+                     ORDER BY mt.sequencial DESC
+                     LIMIT 1
+              ) u ON true
               LEFT JOIN acre.de_para_simaed dt ON dt.entidade = 'turma' AND dt.id_ieducar = u.ref_cod_turma
         SQL, ['ano' => $ano]);
     }

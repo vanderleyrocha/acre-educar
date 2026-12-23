@@ -81,6 +81,26 @@ toda linha da área intermediária gravada ou rejeitada com motivo
    php artisan acre:simaed:conferir
    ```
 
+## Vários anos
+
+A área intermediária guarda uma tabela por view, recriada a cada extração.
+Por isso, **exporte as views anuais com todos os anos a carregar de uma vez**
+e rode todas as etapas. Se cada ano fosse exportado sozinho, a unificação de
+alunos não veria os cadastros dos outros anos e a "última matrícula" seria
+calculada sem eles. Para os anos já carregados, a carga é idempotente.
+
+```powershell
+$anos = 'ano_letivo IN (2024, 2025)'
+.\scripts\extrair-views.ps1 -Views turma,matricula -Saida $o -Filtro $anos
+.\scripts\extrair-views.ps1 -Views turma_etapa -Saida $o -Filtro "turma_id IN (SELECT turma_id FROM integracao.turma WHERE $anos)"
+.\scripts\extrair-views.ps1 -Views enturmacao -Saida $o -Filtro "matricula_id IN (SELECT matricula_id FROM integracao.matricula WHERE $anos)"
+.\scripts\extrair-views.ps1 -Views aluno,aluno_responsavel -Saida $o -Filtro "aluno_id IN (SELECT aluno_id FROM integracao.matricula WHERE $anos)"
+```
+
+As views de domínio, rede e calendário (`turno`, `etapa`, `disciplina`,
+`motivo_encerramento`, `instituicao`, `escola`, `escola_etapa`,
+`periodo_letivo`) são exportadas sem filtro.
+
 ## Conferência com o Conecta
 
 O código da matrícula do SIMAED é o mesmo no Conecta (`id_matricula_simaed`),
@@ -345,6 +365,41 @@ Leitura (HIPÓTESES a confirmar com o Conecta):
   somam 284 matrículas.
 - Por escola, 141 escolas têm o mesmo número de matrículas e 442 têm mais no
   i-Educar, pelos motivos acima.
+
+### 2024 e 2025 juntos (22/12/2026)
+
+Exportação dos dois anos em 18 s (324.605 matrículas, 321.004 enturmações,
+15.130 turmas, 170.293 alunos); carga de todas as etapas em 7 min (416 s);
+conferência sem diferença.
+
+| Etapa | Lidas | Gravadas | Rejeitadas | Motivo das rejeições |
+| --- | ---: | ---: | ---: | --- |
+| `escolas` | 2.115 | 591 | 1.524 | fora do recorte (6 escolas a mais com matrícula em 2024) |
+| `anos_letivos` | 1.159 | 1.159 | 0 | |
+| `alunos` | 170.293 | 170.293 | 0 | 165.765 alunos depois de 4.524 unificações; 1.482 avisos de CPF compartilhado, 18 de INEP |
+| `turmas` | 15.130 | 15.080 | 50 | 32 sem etapa no SIMAED, 18 com período letivo sem datas (todas de 2024, menos 1) |
+| `matriculas` | 324.605 | 317.751 | 6.854 | motivos à espera da SEE: em 2024, 5.502 do motivo 99, 625 do 14, 128 do 22, 65 do 21 |
+| `enturmacoes` | 321.004 | 309.853 | 11.151 | 10.490 de matrículas rejeitadas, 661 de turmas rejeitadas |
+
+**Conferência de 2024 com o Conecta** (149.239 matrículas, dados até 12/11/2026):
+
+| Medida | Resultado |
+| --- | --- |
+| Matrículas do Conecta que estão no i-Educar | 149.225 (99,99%) |
+| Delas, com a mesma escola / o mesmo aluno / a mesma turma | 100% / 100% / 99,55% |
+| Com a mesma situação final nos dois | 149.110 (99,92%); mais 41 "alvará de soltura" no Conecta, que são "desistente" no i-Educar |
+| Só no Conecta | 11 |
+
+Em 2024 as duas cópias estão encerradas, e a comparação de situações é
+direta. Das 5.502 matrículas de 2024 com o motivo 99 ("encerramento manual
+autorizado pela coordenação"), 5.497 são da educação especial: HIPÓTESE, o
+SIMAED usa esse motivo para fechar as matrículas do AEE no fim do ano. Isso
+orienta a decisão S6 da SEE.
+
+**Defeito encontrado e corrigido:** com dois anos, a consulta de coerência da
+conferência passou de 10 minutos. A busca da última enturmação usava
+`DISTINCT ON` sobre uma CTE sem estatísticas; com `LATERAL ... LIMIT 1`, que
+usa o índice de `matricula_turma`, a conferência leva segundos.
 
 ## Pendências
 
